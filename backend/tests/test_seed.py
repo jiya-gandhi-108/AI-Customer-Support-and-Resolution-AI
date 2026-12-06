@@ -29,7 +29,9 @@ async def test_demo_seed_meets_spec_and_is_flagged(client):
     from app.models.enums import DocumentStatus
 
     async with get_sessionmaker()() as db:
-        statuses = set(await db.scalars(select(KnowledgeDocument.status).where(KnowledgeDocument.organization_id == org_id)))
+        statuses = set(
+            await db.scalars(select(KnowledgeDocument.status).where(KnowledgeDocument.organization_id == org_id))
+        )
     assert statuses == {DocumentStatus.INDEXED}
 
     r = await client.post("/api/auth/login", json={"email": result["login"], "password": result["password"]})
