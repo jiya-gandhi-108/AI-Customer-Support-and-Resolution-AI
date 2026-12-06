@@ -1,0 +1,69 @@
+from functools import lru_cache
+from typing import Literal
+
+from pydantic import Field, SecretStr, field_validator
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    """Application settings, loaded from environment variables (see .env.example)."""
+
+    model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
+
+    app_name: str = "ResolveAI"
+    environment: Literal["development", "test", "staging", "production"] = "development"
+    debug: bool = False
+    log_level: str = "INFO"
+    log_json: bool = True
+
+    # Database — async URL for the app, sync URL derived for Alembic.
+    database_url: str = "postgresql+asyncpg://resolveai:resolveai@localhost:5432/resolveai"
+    db_pool_size: int = 10
+    db_max_overflow: int = 10
+
+    redis_url: str = "redis://localhost:6379/0"
+
+    # Security
+    secret_key: SecretStr = SecretStr("change-me-in-production-please-32b")
+    access_token_ttl_minutes: int = 15
+    refresh_token_ttl_days: int = 14
+    # Fernet key (urlsafe base64, 32 bytes) used to encrypt integration credentials at rest.
+    encryption_key: SecretStr | None = None
+    cors_origins: list[str] = Field(default_factory=lambda: ["http://localhost:3000"])
+
+    # AI provider — Google Gemini is the primary provider; the runtime talks to a provider interface.
+    llm_provider: Literal["gemini"] = "gemini"
+    gemini_api_key: SecretStr | None = None
+    gemini_chat_model: str = "gemini-2.5-flash"
+    gemini_reasoning_model: str = "gemini-2.5-pro"
+    gemini_embedding_model: str = "gemini-embedding-001"
+    embedding_dimensions: int = 768
+
+    # Observability
+    otel_exporter_otlp_endpoint: str | None = None
+
+    # Demo mode exposes a read-mostly demo workspace for prospects.
+    demo_mode: bool = False
+
+    @field_validator("cors_origins", mode="before")
+    @classmethod
+    def _split_origins(cls, v: object) -> object:
+        if isinstance(v, str) and not v.startswith("["):
+            return [o.strip() for o in v.split(",") if o.strip()]
+        return v
+
+    @property
+    def sync_database_url(self) -> str:
+        return self.database_url.replace("+asyncpg", "+psycopg")
+
+    @property
+    def is_production(self) -> bool:
+        return self.environment == "production"
+
+
+@lru_cache
+def get_settings() -> Settings:
+    settings = Settings()
+    if settings.is_production and settings.secret_key.get_secret_value().startswith("change-me"):
+        raise RuntimeError("SECRET_KEY must be set in production")
+    return settings

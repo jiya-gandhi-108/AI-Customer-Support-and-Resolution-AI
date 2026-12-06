@@ -1,0 +1,151 @@
+# ResolveAI — Architecture
+
+ResolveAI is a multi-tenant AI customer support and resolution platform. This document is the
+source of truth for how the system is put together. Each development phase updates it.
+
+## 1. System overview
+
+```
+                ┌──────────────────────┐        ┌──────────────────────┐
+  Agents ──────▶│  web (Next.js 16)    │        │ widget.js (embed)    │◀── End customers
+                │  dashboard + inbox   │        │ on business websites │
+                └─────────┬────────────┘        └──────────┬───────────┘
+                          │ REST + SSE (JWT)                │ REST + SSE (public key + origin check)
+                          ▼                                 ▼
+                ┌───────────────────────────────────────────────────────┐
+                │                 api (FastAPI, Python 3.12+)            │
+                │  auth · tenants · tickets · inbox · KB · tools · SLA   │
+                │  widget · analytics · audit                           │
+                │        │                                              │
+                │        ▼                                              │
+                │  AI runtime: LangGraph resolution graph               │
+                │  (normalize → language → context → intent → entities  │
+                │   → sentiment → ambiguity → retrieve → plan → policy  │
+                │   → tools/approval → evaluate → respond → persist)    │
+                └───────┬───────────────────┬──────────────────┬────────┘
+                        │                   │                  │
+                ┌───────▼───────┐   ┌───────▼───────┐  ┌───────▼────────┐
+                │ PostgreSQL 16 │   │    Redis 7    │  │ worker (Celery)│
+                │ + pgvector    │   │ cache, pubsub,│  │ ingestion, SLA │
+                │ system of rec │   │ rate limits,  │  │ sweeps, rules, │
+                └───────────────┘   │ Celery broker │  │ gap detection  │
+                                    └───────────────┘  └────────────────┘
+                        LLM provider: Google Gemini (behind a provider interface)
+```
+
+| Service  | Tech | Responsibility |
+|----------|------|----------------|
+| `api`    | FastAPI, SQLAlchemy 2 (async), Pydantic v2 | All HTTP APIs, SSE streams, LangGraph execution for live conversations |
+| `worker` | Celery on Redis | Document ingestion/embedding, SLA sweeps, automation rules, knowledge-gap aggregation, evaluation runs |
+| `web`    | Next.js (App Router), TypeScript, Tailwind, shadcn/ui, Recharts | Agent/admin dashboard |
+| `widget` | Framework-free TypeScript bundle | Embeddable website chat |
+| `db`     | PostgreSQL 16 + pgvector | System of record, vector index, append-only audit |
+| `redis`  | Redis 7 | Broker, pub/sub for real-time fan-out, rate limiting, idempotency keys |
+
+## 2. Repository layout
+
+```
+backend/
+  app/
+    core/        config, logging, security, errors
+    db/          engine/session, declarative base, mixins
+    models/      SQLAlchemy models (one module per domain)
+    schemas/     Pydantic API schemas            (Phase 2+)
+    api/         routers; `deps.py` holds auth + tenant resolution
+    services/    domain services (tickets, SLA, KB …)  (Phase 2+)
+    ai/          LangGraph graph, nodes, LLM provider, prompts  (Phase 3+)
+    tools/       tool registry + commerce adapters  (Phase 4)
+    worker.py    Celery app
+  alembic/       migrations
+  tests/
+frontend/        Next.js app
+widget/          embeddable widget                 (Phase 8)
+eval/            evaluation dataset + runner       (Phase 3+, 200+ cases by Phase 10)
+docs/            phase notes, runbooks
+```
+
+## 3. Multi-tenancy
+
+* **Tenant = organization = workspace.** A user may belong to several organizations through
+  `organization_members` (this powers workspace switching). Each organization is one workspace.
+* Every tenant-owned table carries a non-null `organization_id` FK with `ON DELETE CASCADE`
+  and an index leading with `organization_id`.
+* Tenant resolution happens once per request in `api/deps.py`: the JWT gives the user, the
+  `X-Workspace-Id` header selects the organization, membership is verified, and the resulting
+  `TenantContext` is the only way services get an organization id. Services never accept an
+  organization id from the request body.
+* Repository helpers apply `organization_id = :ctx` to every query. Tests assert cross-tenant
+  reads return 404, not 403, so the system does not reveal that a record exists.
+* Retrieval (pgvector) filters by `organization_id` **inside** the SQL query, before the
+  similarity ordering, so one tenant's documents can never be returned to another tenant.
+
+## 4. AI runtime design principles
+
+1. **LLMs interpret, code decides.** Gemini is used for understanding (normalization, intent,
+   entities, sentiment), for reasoning over retrieved evidence, and for writing responses.
+   Permissions, refund amounts, eligibility windows, SLA maths and policy checks are
+   deterministic Python.
+2. **Structured outputs only.** Every LLM call that feeds a decision returns a Pydantic model
+   (Gemini `response_schema`). Invalid output → one retry → safe fallback (clarify or escalate).
+3. **Verify before acting.** Extracted entities (order IDs, amounts) are looked up through
+   read-only tools and must match the conversation's customer before any state-changing tool
+   can use them.
+4. **Tools are the only path to data.** The LLM never sees SQL or the database. The tool registry
+   declares, for each tool, whether it is read-only or state-changing, the permission it
+   requires, its argument schema, and whether it needs approval. State-changing tools require an
+   idempotency key.
+5. **Untrusted text stays data.** Customer messages and retrieved chunks go into prompts inside
+   delimited sections marked as untrusted. System policy is never built from them.
+6. **Confidence is measured, not asserted.** Routing thresholds (clarify / act / escalate) are
+   calibrated against the human-labelled evaluation set. They are not the model's self-reported
+   confidence.
+7. **Everything is traced.** Each graph run creates an `agent_executions` row. Each node writes
+   an `agent_traces` row with its inputs, outputs, latency, tokens and cost. These rows feed the
+   audit timeline. The traces hold concise decision summaries, never hidden reasoning.
+
+## 5. Data model (Phase 1 schema)
+
+All 33 tables from the spec exist from the first migration, so later phases add behaviour rather
+than reshaping core tables. Highlights:
+
+* `messages` stores `original_text` (never modified), plus `normalized_text`, `language`,
+  `language_confidence`, `is_mixed_language`, and an `ai_annotations` JSONB column (intents,
+  entities, sentiment) linked to the execution that produced them.
+* `knowledge_documents` (versioned, `is_active`) → `document_chunks` (text, tsvector for keyword
+  search, metadata) → `embeddings` (`vector(768)`, model name). Hybrid retrieval combines a
+  BM25-style `ts_rank` with cosine distance.
+* `audit_logs` is append-only. A database trigger rejects `UPDATE` and `DELETE`, and each row
+  stores `prev_hash` and `row_hash` (SHA-256 chain per organization), so tampering is detectable.
+* `tool_calls` has a unique `(organization_id, idempotency_key)` constraint.
+* `is_demo` flags on customers, conversations, tickets, orders and documents keep seeded demo
+  data apart from real records.
+
+## 6. Security baseline
+
+Argon2 password hashing · short-lived JWT access tokens + rotating refresh tokens · RBAC
+(Owner, Administrator, Support Manager, Support Agent, Viewer) enforced by permission strings ·
+Redis rate limiting · strict CORS allowlist · Fernet-encrypted integration credentials ·
+upload validation (MIME sniffing + size limits) · PII redaction in logs · origin allowlist for
+the widget.
+
+## 7. Observability
+
+structlog JSON logs carry `request_id`, `organization_id`, `conversation_id` and `execution_id`.
+OpenTelemetry instrumentation for FastAPI, SQLAlchemy and outbound HTTP is configured through
+`OTEL_EXPORTER_OTLP_ENDPOINT` and stays off when that variable is unset. Token usage and cost
+are recorded per node in `agent_traces`.
+
+## 8. Phase plan
+
+| Phase | Scope | Status |
+|------:|-------|--------|
+| 1 | Architecture, monorepo, full schema + migration, app shells, Docker, CI | ✅ |
+| 2 | Auth, tenants, RBAC, customers, tickets, conversations, inbox APIs + UI | ⏳ |
+| 3 | AI understanding + LangGraph + conversation memory | |
+| 4 | RAG, knowledge base, tool registry, mock commerce adapter | |
+| 5 | Approvals, Copilot, response quality scoring | |
+| 6 | Multilingual, knowledge-gap detection | |
+| 7 | SLA engine, automation rules | |
+| 8 | Website widget, integrations | |
+| 9 | Analytics, observability, audit trail UI | |
+| 10 | Eval set (200+), security tests, deployment, docs | |
