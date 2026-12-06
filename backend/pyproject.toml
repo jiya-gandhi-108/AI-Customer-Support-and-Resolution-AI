@@ -49,3 +49,7 @@ ignore = ["B008"]
 
 [tool.ruff.lint.per-file-ignores]
 "alembic/versions/*" = ["E501", "W291"]
+# Multilingual pattern tables and templates read better unwrapped.
+"app/ai/providers/heuristic.py" = ["E501"]
+"app/ai/quality.py" = ["E501"]
+"app/seed.py" = ["E501"]

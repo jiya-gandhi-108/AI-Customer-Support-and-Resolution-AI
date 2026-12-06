@@ -24,6 +24,9 @@ async def lifespan(_: FastAPI):
     configure_logging(s.log_level, s.log_json)
     log.info("startup", environment=s.environment, llm_provider=s.llm_provider)
     yield
+    from app.services.ai_dispatch import drain
+
+    await drain(max_wait=20)
     await dispose_engine()
     await close_redis()
     log.info("shutdown")

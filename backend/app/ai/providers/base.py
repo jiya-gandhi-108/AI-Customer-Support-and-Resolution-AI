@@ -1,0 +1,40 @@
+from dataclasses import dataclass, field
+from typing import Literal, Protocol
+
+from app.ai.schemas import GeneratedReply, ProviderMeta, Understanding
+
+ReplyKind = Literal["clarify", "handoff", "safe_reply", "acknowledge"]
+
+
+@dataclass
+class UnderstandingRequest:
+    original_text: str
+    normalized_hint: str
+    language_hint: str
+    history: list[dict] = field(default_factory=list)  # [{"role": "customer"|"agent"|"ai", "text": ...}]
+    pending_question: dict | None = None
+    entity_memory: dict = field(default_factory=dict)
+    customer_orders: list[str] = field(default_factory=list)  # e.g. ["ORD-10482 (delivered, 2026-11-20)"]
+
+
+@dataclass
+class ReplyRequest:
+    kind: ReplyKind
+    language: str
+    customer_name: str
+    understanding_summary: str
+    clarification: dict | None = None  # Clarification as dict
+    handoff_reason: str | None = None
+    latest_customer_text: str = ""
+
+
+class LLMProvider(Protocol):
+    name: str
+
+    async def understand(self, req: UnderstandingRequest) -> tuple[Understanding, ProviderMeta]: ...
+
+    async def reply(self, req: ReplyRequest) -> tuple[GeneratedReply, ProviderMeta]: ...
+
+
+class ProviderError(Exception):
+    pass

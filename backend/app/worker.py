@@ -24,3 +24,29 @@ celery_app.conf.update(
 @celery_app.task(name="system.ping")
 def ping() -> str:
     return "pong"
+
+
+@celery_app.task(name="ai.process_message", bind=True, max_retries=2, default_retry_delay=5)
+def process_message(
+    self, organization_id: str, conversation_id: str, message_id: str, trigger: str = "inbound_message"
+):
+    """Run the resolution graph for one customer message (worker process)."""
+    import asyncio
+    import uuid
+
+    from app.ai.runtime import run_message
+    from app.core.ratelimit import close_redis
+    from app.db.session import dispose_engine
+
+    async def _run():
+        try:
+            execution_id = await run_message(
+                uuid.UUID(organization_id), uuid.UUID(conversation_id), uuid.UUID(message_id), trigger
+            )
+            return str(execution_id) if execution_id else None
+        finally:
+            # Each task gets its own event loop; drop pooled connections bound to it.
+            await dispose_engine()
+            await close_redis()
+
+    return asyncio.run(_run())

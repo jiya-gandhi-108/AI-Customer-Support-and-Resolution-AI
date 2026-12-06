@@ -36,16 +36,28 @@ class Settings(BaseSettings):
     # AI provider — Google Gemini is the primary provider; the runtime talks to a provider interface.
     llm_provider: Literal["gemini"] = "gemini"
     gemini_api_key: SecretStr | None = None
+    # Model names change often; confirm the current ones in Google AI Studio and set them in .env.
     gemini_chat_model: str = "gemini-2.5-flash"
     gemini_reasoning_model: str = "gemini-2.5-pro"
     gemini_embedding_model: str = "gemini-embedding-001"
     embedding_dimensions: int = 768
+    llm_timeout_seconds: float = 30.0
+    # USD per 1M tokens for the chat model. Leave unset and costs are reported as "not configured".
+    llm_price_input_per_m: float | None = None
+    llm_price_output_per_m: float | None = None
+    # inline: run the AI graph in the API process after the request; celery: hand off to the worker.
+    ai_execution_mode: Literal["inline", "celery", "off"] = "inline"
 
     # Observability
     otel_exporter_otlp_endpoint: str | None = None
 
     # Demo mode exposes a read-mostly demo workspace for prospects.
     demo_mode: bool = False
+
+    @field_validator("llm_price_input_per_m", "llm_price_output_per_m", "otel_exporter_otlp_endpoint", mode="before")
+    @classmethod
+    def _blank_to_none(cls, v: object) -> object:
+        return None if isinstance(v, str) and not v.strip() else v
 
     @field_validator("cors_origins", mode="before")
     @classmethod

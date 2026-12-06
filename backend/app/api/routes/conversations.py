@@ -1,7 +1,7 @@
 import uuid
 from datetime import UTC, date, datetime, time, timedelta
 
-from fastapi import APIRouter, Depends, Query, status
+from fastapi import APIRouter, BackgroundTasks, Depends, Query, status
 from pydantic import BaseModel, Field
 from sqlalchemy import and_, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -37,6 +37,7 @@ from app.schemas.support import (
 )
 from app.services import realtime
 from app.services import tickets as ticket_svc
+from app.services.ai_dispatch import schedule_ai
 from app.services.audit import record_audit
 from app.services.serialize import agent_map, customer_map
 
@@ -416,6 +417,7 @@ async def edit_message(
 async def simulate_customer_message(
     conv_id: uuid.UUID,
     body: CustomerMessageIn,
+    background: BackgroundTasks,
     ctx: TenantContext = Depends(require("conversations:reply")),
     db: AsyncSession = Depends(get_db),
 ):
@@ -441,6 +443,8 @@ async def simulate_customer_message(
     await realtime.publish(
         ctx.organization_id, "message.created", {"conversation_id": str(c.id), "message": out.model_dump(mode="json")}
     )
+    # Inbound customer messages go through the resolution graph (runs after this transaction commits).
+    schedule_ai(background, ctx.organization_id, c.id, m.id)
     return out
 
 
