@@ -5,6 +5,7 @@ from sqlalchemy import create_engine, text
 
 os.environ.setdefault("ENVIRONMENT", "test")
 os.environ.setdefault("LOG_JSON", "false")
+os.environ.setdefault("STORAGE_DIR", "/tmp/resolveai-test-storage")
 
 # A dedicated, disposable database. CI points this at a pgvector/pgvector:pg16 service.
 TEST_DATABASE_URL = os.environ.get(
@@ -82,13 +83,51 @@ _AUDIT_TRIGGER_SQL = [
 ]
 
 
+def _install_vector_shim(eng) -> None:
+    """TEST-ONLY stand-in for pgvector in sandboxes where the extension can't be installed.
+
+    `vector` becomes a text domain holding '[x,y,...]' (pgvector's wire format) and `<=>` a SQL cosine-distance
+    function, so retrieval code runs unchanged. The HNSW index is skipped. CI always uses real pgvector and the real
+    migrations (skips are forbidden there), so production behaviour is still verified.
+    """
+    from pgvector.sqlalchemy import Vector
+    from sqlalchemy.ext.compiler import compiles
+
+    from app.models.knowledge import Embedding
+
+    @compiles(Vector, "postgresql")
+    def _compile_vector(element, compiler, **kw):  # noqa: ARG001
+        return "vector"
+
+    for idx in list(Embedding.__table__.indexes):
+        if idx.name == "ix_embeddings_vector_hnsw":
+            Embedding.__table__.indexes.discard(idx)
+    with eng.begin() as c:
+        c.execute(text("CREATE DOMAIN vector AS text"))
+        c.execute(
+            text(
+                "CREATE FUNCTION _vec(text) RETURNS float8[] LANGUAGE sql IMMUTABLE AS "
+                "$$ SELECT string_to_array(trim(both '[]' from $1), ',')::float8[] $$"
+            )
+        )
+        c.execute(
+            text(
+                "CREATE FUNCTION _vec_cosine_distance(a text, b text) RETURNS float8 LANGUAGE sql IMMUTABLE AS $$ "
+                "SELECT 1 - (SELECT sum(x * y) FROM unnest(_vec(a), _vec(b)) AS t(x, y)) / "
+                "NULLIF(sqrt((SELECT sum(x * x) FROM unnest(_vec(a)) AS u(x))) * "
+                "sqrt((SELECT sum(y * y) FROM unnest(_vec(b)) AS w(y))), 0) $$"
+            )
+        )
+        c.execute(text("CREATE OPERATOR <=> (LEFTARG = text, RIGHTARG = text, FUNCTION = _vec_cosine_distance)"))
+
+
 @pytest.fixture(scope="session")
 def app_db(database_available: bool, pgvector_available: bool, request):
     """Database for API tests.
 
     With pgvector (CI, docker compose) this is the real migrated schema. Without it (minimal sandboxes) the
-    schema is built from the models minus the `embeddings` table, which no Phase 2 code touches. CI forbids
-    skips, so the migration path is always exercised there.
+    schema is built from the models with a test-only pgvector shim (see `_install_vector_shim`). CI forbids skips,
+    so the real migration path is always exercised there.
     """
     if pgvector_available:
         return request.getfixturevalue("migrated_db")
@@ -109,8 +148,8 @@ def app_db(database_available: bool, pgvector_available: bool, request):
     admin.dispose()
     get_settings.cache_clear()
     eng = create_engine(_sync_url(TEST_DATABASE_URL))
-    tables = [t for t in Base.metadata.sorted_tables if t.name != "embeddings"]
-    Base.metadata.create_all(eng, tables=tables)
+    _install_vector_shim(eng)
+    Base.metadata.create_all(eng)
     with eng.begin() as c:
         for stmt in _AUDIT_TRIGGER_SQL:
             c.execute(text(stmt))

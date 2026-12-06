@@ -48,6 +48,13 @@ class Settings(BaseSettings):
     # inline: run the AI graph in the API process after the request; celery: hand off to the worker.
     ai_execution_mode: Literal["inline", "celery", "off"] = "inline"
 
+    # Knowledge base
+    storage_dir: str = "storage"
+    max_upload_mb: int = 15
+    chunk_target_tokens: int = 350
+    chunk_overlap_tokens: int = 50
+    retrieval_min_score: float = 0.25  # fused relevance below this counts as "no relevant knowledge"
+
     # Observability
     otel_exporter_otlp_endpoint: str | None = None
 

@@ -50,3 +50,22 @@ def process_message(
             await close_redis()
 
     return asyncio.run(_run())
+
+
+@celery_app.task(name="knowledge.ingest_document")
+def ingest_document_task(document_id: str):
+    import asyncio
+    import uuid
+
+    from app.core.ratelimit import close_redis
+    from app.db.session import dispose_engine
+    from app.knowledge.ingest import ingest_document
+
+    async def _run():
+        try:
+            await ingest_document(uuid.UUID(document_id))
+        finally:
+            await dispose_engine()
+            await close_redis()
+
+    asyncio.run(_run())

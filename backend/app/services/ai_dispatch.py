@@ -51,3 +51,30 @@ async def drain(max_wait: float = 30) -> None:
     """Wait for in-process executions (tests, graceful shutdown)."""
     while _tasks:
         await asyncio.wait(list(_tasks), timeout=max_wait)
+
+
+# ----------------------------------------------------------------------------- generic background jobs
+
+
+async def _guard(coro_fn, *args) -> None:
+    try:
+        await coro_fn(*args)
+    except Exception:
+        log.exception("background_job_failed", job=getattr(coro_fn, "__name__", "job"))
+
+
+def run_after_commit(coro_fn, *args, celery_task: str | None = None) -> None:
+    """Run `coro_fn(*args)` after the request commits: in-process task, or the named Celery task in celery mode."""
+
+    def start() -> None:
+        if get_settings().ai_execution_mode == "celery" and celery_task:
+            from app.worker import celery_app
+
+            celery_app.send_task(celery_task, args=[str(a) for a in args])
+            return
+        task = asyncio.get_running_loop().create_task(_guard(coro_fn, *args))
+        _tasks.add(task)
+        task.add_done_callback(_tasks.discard)
+
+    if not after_commit(start):
+        start()
