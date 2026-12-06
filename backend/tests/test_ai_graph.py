@@ -100,6 +100,7 @@ async def test_typo_message_clarifies_then_follow_up_resolves_without_new_inquir
     detail = (await client.get(f"/api/ai/executions/{execs[0]['id']}", headers=acc.headers)).json()
     handoff = detail["summary"]["handoff"]
     assert handoff["intents"][0] == "missing_delivery"
+    assert "clarification" not in handoff["issue"].lower()
     assert {"type": "order_id", "normalized": "ORD-20002", "verified": True} == {
         k: handoff["entities"][0][k] for k in ("type", "normalized", "verified")
     }

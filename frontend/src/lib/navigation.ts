@@ -37,7 +37,7 @@ export const NAV_ITEMS: NavItem[] = [
   { href: "/customers", label: "Customers", icon: UsersRound, group: "Support", phase: 2,
     description: "Customer profiles with orders, subscriptions, tickets and activity timelines." },
   { href: "/ai-agents", label: "AI Agents", icon: Bot, group: "Intelligence", phase: 3,
-    description: "Resolution graph configuration, handling modes, tools and approval policies." },
+    description: "Model status, decision thresholds, the resolution pipeline and every AI run." },
   { href: "/knowledge", label: "Knowledge Base", icon: BookOpen, group: "Intelligence", phase: 4,
     description: "Document ingestion, hybrid retrieval, versioning and knowledge-gap detection." },
   { href: "/ai-quality", label: "AI Quality", icon: ShieldCheck, group: "Intelligence", phase: 5,

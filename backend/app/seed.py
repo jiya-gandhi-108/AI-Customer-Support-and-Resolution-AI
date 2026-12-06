@@ -539,7 +539,7 @@ async def seed() -> dict:
                         )
                     )
                 for sender, body, uid in thread:
-                    t += timedelta(minutes=rng.randint(2, 40))
+                    t = min(t + timedelta(minutes=rng.randint(2, 40)), now - timedelta(minutes=1))
                     db.add(
                         Message(
                             organization_id=org.id,

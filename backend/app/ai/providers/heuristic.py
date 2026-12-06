@@ -115,9 +115,10 @@ NEG_WORDS = re.compile(
 )
 STRONG_NEG = re.compile(
     r"\b(worst|terrible|horrible|ridiculous|unacceptable|scam|fraud|furious|disgusting|pathetic|"
-    r"already told|nobody is helping|fix this now|right now|immediately|lawyer|chargeback)\b|!!+|\b[A-Z]{4,}\b",
+    r"already told|nobody is helping|fix this now|right now|immediately|lawyer|chargeback)\b|!!+",
     re.IGNORECASE,
 )
+SHOUTING = re.compile(r"\b[A-Z]{4,}\b")  # case-sensitive on purpose: ALL-CAPS words
 POS_WORDS = re.compile(
     r"\b(thanks|thank you|great|awesome|love|perfect|appreciate|happy|gracias|merci|danke|obrigad|"
     r"shukriya|dhanyavaad|شكرا)\b",
@@ -158,7 +159,9 @@ class HeuristicProvider:
             scores[req.pending_question.get("intent", "general_inquiry")] = 0.6
 
         wants_human = bool(HUMAN_RE.search(req.original_text))
-        strong = len(STRONG_NEG.findall(req.original_text))
+        strong = len(STRONG_NEG.findall(req.original_text)) + len(
+            [w for w in SHOUTING.findall(req.original_text) if not w.startswith(("ORD", "SUB", "TXN"))]
+        )
         neg = len(NEG_WORDS.findall(haystack))
         pos = len(POS_WORDS.findall(haystack))
         if strong >= 1 and (neg >= 1 or strong >= 2):

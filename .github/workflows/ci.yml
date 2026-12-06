@@ -35,7 +35,7 @@ jobs:
           cache: pip
           cache-dependency-path: backend/pyproject.toml
       - run: pip install -e ".[dev]"
-      - run: ruff check app tests alembic
+      - run: ruff check app tests alembic ../eval
       - name: Tests (migration tests must run, not skip)
         run: pytest -q -rs | tee pytest.log && ! grep -q "SKIPPED" pytest.log
 

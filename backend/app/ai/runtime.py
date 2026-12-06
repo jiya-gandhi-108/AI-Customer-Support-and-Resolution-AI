@@ -160,6 +160,9 @@ def _merge_memory(memory: dict, state: GraphState) -> dict:
         if e["verified"]:
             verified[e["type"]] = e["normalized"]
     mem["verified"] = verified
+    summary = (state.get("understanding") or {}).get("summary")
+    if summary and "clarification" not in summary.lower():
+        mem["summary"] = summary
     intents = [i["label"] for i in (state.get("understanding") or {}).get("intents", [])]
     if intents:
         mem["last_intents"] = list(dict.fromkeys(intents + mem.get("last_intents", [])))[:5]
@@ -211,7 +214,7 @@ def make_persister(execution_id: uuid.UUID):
             msg.ai_annotations = annotations
 
             conv.entity_memory = _merge_memory(conv.entity_memory, state)
-            if u.get("summary"):
+            if u.get("summary") and not (conv.summary and "clarification" in u["summary"].lower()):
                 conv.summary = u["summary"]
             if u.get("language") and (state.get("language_guess") or {}).get("confidence", 0) >= state[
                 "thresholds"

@@ -1,9 +1,11 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { AlertTriangle, Bot, CheckCircle2, FlaskConical, Lock, MessageSquare, Pencil, RotateCcw, Send } from "lucide-react";
+import { AlertTriangle, Bot, CheckCircle2, FlaskConical, Lock, MessageSquare, Pencil, RotateCcw, Send, Sparkles } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
+import { MessageAnnotationsView } from "@/components/ai/annotations";
+import { ExecutionDrawer } from "@/components/ai/execution-drawer";
 import { ConversationStatusBadge, PRIORITIES, SentimentBadge } from "@/components/support/badges";
 import { Avatar } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
@@ -19,7 +21,7 @@ import { useSession } from "@/lib/auth";
 import { dateTime, humanize, languageName } from "@/lib/format";
 import { useAssignableAgents } from "@/lib/queries";
 import { useRealtime } from "@/lib/realtime";
-import type { ConversationDetail, HandlingMode, Message, Note } from "@/lib/types";
+import type { ConversationDetail, ExecutionBrief, HandlingMode, Message, MessageAnnotations, Note } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
 const MODES: { value: HandlingMode; label: string; hint: string }[] = [
@@ -29,7 +31,7 @@ const MODES: { value: HandlingMode; label: string; hint: string }[] = [
 ];
 const EDIT_WINDOW_MS = 15 * 60 * 1000;
 
-function MessageBubble({ m, mine, customerName, onEdit }: { m: Message; mine: boolean; customerName: string; onEdit?: () => void }) {
+function MessageBubble({ m, mine, customerName, onEdit, onTrace }: { m: Message; mine: boolean; customerName: string; onEdit?: () => void; onTrace: (id: string) => void }) {
   const fromCustomer = m.sender_type === "customer";
   const text = m.edited_text ?? m.original_text;
   return (
@@ -48,6 +50,13 @@ function MessageBubble({ m, mine, customerName, onEdit }: { m: Message; mine: bo
         )}>
           {text}
         </div>
+        {fromCustomer && (
+          <MessageAnnotationsView ann={m.ai_annotations as MessageAnnotations | null} normalized={m.normalized_text}
+            original={m.original_text} onTrace={onTrace} />
+        )}
+        {m.sender_type === "ai" && typeof m.ai_annotations?.execution_id === "string" && (
+          <button type="button" className="mt-1 text-[11px] text-accent hover:underline" onClick={() => onTrace(m.ai_annotations!.execution_id as string)}>Why this reply?</button>
+        )}
         {(m.edited_at || (mine && onEdit)) && (
           <p className="mt-1 text-[11px] text-muted-foreground">
             {m.edited_at && <span title={`Original: ${m.original_text}`}>Edited · original kept</span>}
@@ -79,6 +88,8 @@ export function ConversationPane({ id }: { id: string }) {
   const [escalating, setEscalating] = useState(false);
   const [editing, setEditing] = useState<Message | null>(null);
   const [now, setNow] = useState(() => Date.now());
+  const [traceId, setTraceId] = useState<string | null>(null);
+  const [dismissed, setDismissed] = useState<string | null>(null);
   useEffect(() => {
     const t = setInterval(() => setNow(Date.now()), 30_000);
     return () => clearInterval(t);
@@ -88,6 +99,10 @@ export function ConversationPane({ id }: { id: string }) {
   const typingTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const conv = useQuery({ queryKey: ["conversations", "detail", id], queryFn: () => api<ConversationDetail>(`/conversations/${id}`) });
+  const executions = useQuery({
+    queryKey: ["conversations", "executions", id],
+    queryFn: () => api<ExecutionBrief[]>(`/conversations/${id}/executions`, { query: { limit: 5 } }),
+  });
   const invalidate = () => qc.invalidateQueries({ queryKey: ["conversations"] });
 
   useEffect(() => {
@@ -112,6 +127,11 @@ export function ConversationPane({ id }: { id: string }) {
       typingTimer.current = setTimeout(() => setTyping(null), 6000);
       return;
     }
+    if (e.event === "ai.execution.completed" && cid === id) {
+      qc.invalidateQueries({ queryKey: ["conversations", "executions", id] });
+      qc.invalidateQueries({ queryKey: ["conversations", "detail", id] });
+      return;
+    }
     if (["message.created", "message.updated", "note.created", "conversation.updated"].includes(e.event) && cid === id) {
       if (e.event === "message.created") setTyping(null);
       qc.invalidateQueries({ queryKey: ["conversations", "detail", id] });
@@ -130,6 +150,11 @@ export function ConversationPane({ id }: { id: string }) {
     onSuccess: invalidate,
     onError: (e) => toast.error(errorMessage(e)),
   });
+  const runAi = useMutation({
+    mutationFn: () => api(`/conversations/${id}/ai/run`, { method: "POST" }),
+    onSuccess: () => toast.success("Analysing the latest customer message…"),
+    onError: (e) => toast.error(errorMessage(e)),
+  });
   const send = useMutation({
     mutationFn: async () => {
       const body = text.trim();
@@ -146,6 +171,15 @@ export function ConversationPane({ id }: { id: string }) {
   const c = conv.data;
   const canReply = can("conversations:reply");
   const closed = c.status === "resolved" || c.status === "archived";
+
+  const lastCustomer = [...c.messages].reverse().find((m) => m.sender_type === "customer");
+  const lastOutbound = [...c.messages].reverse().find((m) => m.sender_type !== "customer");
+  const latestExec = executions.data?.[0];
+  const suggestion = latestExec?.suggested_reply && latestExec.id !== dismissed
+    && (!lastOutbound || new Date(latestExec.started_at) > new Date(lastOutbound.created_at)) ? latestExec : null;
+  const analysing = !!lastCustomer && !(lastCustomer.ai_annotations as MessageAnnotations | null)?.execution_id
+    && now - new Date(lastCustomer.created_at).getTime() >= 0 && now - new Date(lastCustomer.created_at).getTime() < 90_000
+    && c.handling_mode !== "human" && !lastCustomer.ai_annotations?.seeded_demo;
 
   type Item = { at: string; m?: Message; n?: Note };
   const items: Item[] = [...c.messages.map((m) => ({ at: m.created_at, m })), ...c.notes.map((n) => ({ at: n.created_at, n }))]
@@ -207,7 +241,7 @@ export function ConversationPane({ id }: { id: string }) {
         </div>
         {c.handling_mode === "ai" && (
           <p className="rounded-md bg-accent-soft px-3 py-1.5 text-xs text-accent">
-            AI mode is on. The AI resolution engine arrives in Phase 3; until then messages wait for an agent. Replying switches this conversation to Human mode.
+            AI mode: the assistant replies to eligible messages, asks one clarifying question when information is missing, and hands off to a person when it can&apos;t resolve the request. Replying yourself switches to Human mode.
           </p>
         )}
         {c.escalation_reason && c.status === "escalated" && (
@@ -216,16 +250,49 @@ export function ConversationPane({ id }: { id: string }) {
       </div>
 
       <div className="min-h-0 flex-1 space-y-4 overflow-y-auto bg-background px-5 py-4" aria-live="polite">
+        {c.handoff_summary && c.status === "escalated" && (
+          <div className="rounded-lg border border-red-200 bg-surface p-3 text-sm">
+            <p className="mb-1 flex items-center gap-1.5 text-xs font-semibold text-danger"><AlertTriangle className="size-3.5" />AI hand-off summary</p>
+            <p className="font-medium">{c.handoff_summary.issue}</p>
+            <p className="mt-1 text-xs text-muted-foreground">Why: {c.handoff_summary.reason}</p>
+            {!!c.handoff_summary.entities.length && (
+              <p className="mt-1 text-xs">Details: {c.handoff_summary.entities.map((e) => `${e.normalized}${e.verified ? " ✓" : " (unverified)"}`).join(", ")}</p>
+            )}
+            {!!c.handoff_summary.suggested_next_steps.length && (
+              <ul className="mt-2 list-disc space-y-0.5 pl-5 text-xs text-muted-foreground">{c.handoff_summary.suggested_next_steps.map((s) => <li key={s}>{s}</li>)}</ul>
+            )}
+            {c.handoff_summary.held_draft && <p className="mt-2 text-xs">Held AI draft: <span className="italic">“{c.handoff_summary.held_draft}”</span></p>}
+          </div>
+        )}
         {items.length === 0 && <EmptyState icon={MessageSquare} title="No messages yet" />}
         {items.map((it) => it.m ? (
-          <MessageBubble key={it.m.id} m={it.m} customerName={c.customer.name}
+          <MessageBubble key={it.m.id} m={it.m} customerName={c.customer.name} onTrace={setTraceId}
             mine={it.m.sender_type === "agent" && it.m.sender_user_id === user.id}
             onEdit={canReply && it.m.sender_user_id === user.id && now - new Date(it.m.created_at).getTime() < EDIT_WINDOW_MS ? () => setEditing(it.m!) : undefined} />
         ) : <NoteBubble key={it.n!.id} n={it.n!} />)}
         {typing && <p className="text-xs italic text-muted-foreground">{typing} is typing…</p>}
+        {analysing && <p className="flex items-center gap-1.5 text-xs text-accent"><Sparkles className="size-3.5 animate-pulse" />AI is reading the latest message…</p>}
+        {c.pending_question && c.status === "waiting_for_customer" && (
+          <p className="text-center text-[11px] text-muted-foreground">Waiting for the customer to answer: {humanize(c.pending_question.entity ?? c.pending_question.kind)}</p>
+        )}
         <div ref={bottomRef} />
       </div>
 
+      {canReply && suggestion && (
+        <div className="border-t border-indigo-200 bg-accent-soft/60 px-3 py-2.5">
+          <div className="flex items-center justify-between gap-2">
+            <p className="flex items-center gap-1.5 text-xs font-semibold text-accent"><Sparkles className="size-3.5" />Copilot suggestion</p>
+            <div className="flex gap-1">
+              <button type="button" className="text-xs text-accent hover:underline" onClick={() => setTraceId(suggestion.id)}>Why?</button>
+              <button type="button" className="ml-2 text-xs text-muted-foreground hover:text-foreground" onClick={() => setDismissed(suggestion.id)}>Dismiss</button>
+            </div>
+          </div>
+          <p className="mt-1 text-sm" dir="auto">{suggestion.suggested_reply}</p>
+          <Button size="sm" variant="secondary" className="mt-2" onClick={() => { setTab("reply"); setText(suggestion.suggested_reply ?? ""); setDismissed(suggestion.id); }}>
+            Use and edit
+          </Button>
+        </div>
+      )}
       {canReply ? (
         <form className="border-t border-border bg-surface p-3" onSubmit={(e) => { e.preventDefault(); if (text.trim()) send.mutate(); }}>
           <div className="mb-2 flex gap-1 text-xs">
@@ -243,7 +310,13 @@ export function ConversationPane({ id }: { id: string }) {
             onBlur={() => tab === "reply" && sendTyping(false)}
             onKeyDown={(e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey) && text.trim()) { e.preventDefault(); send.mutate(); } }} />
           <div className="mt-2 flex items-center justify-between">
-            <span className="text-[11px] text-muted-foreground">Ctrl + Enter to send</span>
+            <span className="flex items-center gap-3 text-[11px] text-muted-foreground">
+              Ctrl + Enter to send
+              {c.handling_mode !== "ai" && (
+                <button type="button" className="inline-flex items-center gap-1 text-accent hover:underline disabled:opacity-50" disabled={runAi.isPending}
+                  onClick={() => runAi.mutate()}><Sparkles className="size-3" />Suggest reply</button>
+              )}
+            </span>
             <Button type="submit" size="sm" disabled={!text.trim() || send.isPending}>
               <Send /> {tab === "note" ? "Add note" : tab === "customer" ? "Send as customer" : "Send"}
             </Button>
@@ -253,6 +326,7 @@ export function ConversationPane({ id }: { id: string }) {
         <p className="border-t border-border p-3 text-center text-xs text-muted-foreground">You have read-only access.</p>
       )}
 
+      <ExecutionDrawer executionId={traceId} onClose={() => setTraceId(null)} />
       <EscalateDialog open={escalating} onOpenChange={setEscalating} conversationId={id} onDone={invalidate} />
       {editing && <EditMessageDialog message={editing} conversationId={id} onClose={() => setEditing(null)} onDone={invalidate} />}
     </div>

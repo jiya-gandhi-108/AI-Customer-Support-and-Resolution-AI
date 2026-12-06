@@ -75,6 +75,7 @@ export type Conversation = {
   sentiment: Sentiment | null; category: string | null; subject: string | null; language: string | null;
   summary: string | null; unread_count: number; last_message_at: string | null; first_response_at: string | null;
   resolved_at: string | null; escalation_reason: string | null; created_at: string; is_demo: boolean;
+  handoff_summary: HandoffSummary | null; pending_question: PendingQuestion | null;
   customer: CustomerBrief; assigned_agent: AgentBrief | null; last_message_preview: string | null;
   last_message_sender: MessageSender | null; ticket_id: string | null; ticket_number: number | null;
 };
@@ -89,3 +90,39 @@ export type Language = {
   code: string; name: string; native_name: string; is_rtl: boolean; is_enabled: boolean; is_default: boolean;
 };
 export type SearchHit = { kind: string; id: string; title: string; subtitle: string | null; href: string };
+
+export type IntentScore = { label: string; score: number };
+export type AIEntity = {
+  type: string; value: string; normalized: string; verified: boolean; source: string; reason: string | null;
+};
+export type MessageAnnotations = {
+  execution_id?: string; intents?: IntentScore[]; entities?: AIEntity[]; sentiment?: string | null;
+  urgency?: string | null; is_follow_up?: boolean; wants_human?: boolean; injection_signals?: string[];
+  provider?: string | null; test_channel?: boolean; seeded_demo?: boolean; kind?: string;
+};
+export type HandoffSummary = {
+  issue: string; intents: string[]; entities: { type: string; normalized: string; verified: boolean; reason: string | null }[];
+  sentiment: string | null; language: string | null; reason: string | null; suggested_next_steps: string[];
+  held_draft?: string;
+};
+export type PendingQuestion = { kind: string; intent: string | null; entity: string | null; candidates: string[]; attempts: number };
+export type ExecutionBrief = {
+  id: string; conversation_id: string | null; trigger: string; status: string; outcome: string | null;
+  outcome_reason: string | null; started_at: string; duration_ms: number | null; total_input_tokens: number;
+  total_output_tokens: number; estimated_cost_usd: string | null; provider: string | null; top_intent: string | null;
+  language: string | null; suggested_reply: string | null;
+};
+export type TraceStep = {
+  sequence: number; node: string; status: string; started_at: string; duration_ms: number; decision_summary: string | null;
+  model_provider?: string | null; model_name?: string | null; input_tokens?: number | null; output_tokens?: number | null;
+  output?: Record<string, unknown> | null; input_summary?: Record<string, unknown> | null; error?: string | null;
+};
+export type ExecutionDetail = ExecutionBrief & {
+  graph_version: string; summary: Record<string, unknown>; error: string | null; traces: TraceStep[]; debug: boolean;
+};
+export type AISettings = {
+  thresholds: { intent_min: number; language_min: number; max_clarifications: number };
+  analyze_in_human_mode: boolean;
+  provider: { provider: string; configured: boolean; model: string; fallback: string; pricing_configured: boolean };
+  execution_mode: string; graph_version: string; pipeline: { node: string; description: string; phase: number }[];
+};

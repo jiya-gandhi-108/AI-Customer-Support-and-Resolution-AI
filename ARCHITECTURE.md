@@ -136,7 +136,38 @@ than reshaping core tables. Highlights:
 * **Audit chain.** `record_audit` takes a per-organization advisory lock and hashes each row together
   with the previous row's hash. `verify_chain` recomputes the chain to detect tampering.
 
-## 7. Security baseline
+## 7. AI runtime (Phase 3)
+
+```
+customer message ─▶ (after commit) ─▶ run_message  [Redis lock per conversation]
+  load context (short txn: history, memory, pending question, orders, settings) → AgentExecution row
+  graph (no txn held):
+    message_normalizer → language_detector → context_retriever → intent_classifier (1 LLM call)
+    → entity_extractor (regex ∪ LLM, verified against DB) → sentiment_analyzer → ambiguity_detector
+    ─┬─ clarification ─────────────────────────────┐
+     └─ knowledge_retriever* ─▶ action_planner ◀───┘ → policy_validator ─┬─ tool_executor* → human_approval*
+                                                                       └──────────────┬──────────────────┘
+       response_generator → response_quality_evaluator → conversation_persister → audit_logger
+  (* recorded as skipped until Phase 4/5)
+```
+
+* **Providers.** `GeminiProvider` uses schema-constrained JSON (`response_schema=Understanding`). On an
+  error or invalid output it retries once, then `HeuristicProvider` (rules, measured in eval) takes over and
+  the fallback reason is recorded. Model names and per-token prices come from env. Cost is reported only
+  when prices are configured.
+* **Modes.** AI sends the reply if deterministic checks pass, otherwise it holds the reply and hands off.
+  Copilot stores a suggestion on the execution. Human only annotates the message (configurable).
+* **Memory.** `conversations.entity_memory` holds verified entities, recent intents, summary and actions.
+  `pending_question` holds the one outstanding clarification, with candidates and an attempt count.
+  Verified information is never requested twice. After `max_clarifications` attempts the conversation
+  is handed to a person.
+* **Hand-off.** The conversation goes to Human mode and Escalated status, `handoff_summary` is saved
+  (issue, intents, verified entities, recent messages, previous actions, suggested next steps), the
+  linked ticket is created or escalated, and an AI-drafted internal note is added.
+* **Observability.** Each node writes an `agent_traces` row (duration, decision summary, tokens, model,
+  error). Raw outputs and token data are visible only with `audit:debug`.
+
+## 8. Security baseline
 
 Argon2 password hashing · short-lived JWT access tokens + rotating refresh tokens · RBAC
 (Owner, Administrator, Support Manager, Support Agent, Viewer) enforced by permission strings ·
@@ -144,21 +175,21 @@ Redis rate limiting · strict CORS allowlist · Fernet-encrypted integration cre
 upload validation (MIME sniffing + size limits) · PII redaction in logs · origin allowlist for
 the widget.
 
-## 8. Observability
+## 9. Observability
 
 structlog JSON logs carry `request_id`, `organization_id`, `conversation_id` and `execution_id`.
 OpenTelemetry instrumentation for FastAPI, SQLAlchemy and outbound HTTP is configured through
 `OTEL_EXPORTER_OTLP_ENDPOINT` and stays off when that variable is unset. Token usage and cost
 are recorded per node in `agent_traces`.
 
-## 9. Phase plan
+## 10. Phase plan
 
 | Phase | Scope | Status |
 |------:|-------|--------|
 | 1 | Architecture, monorepo, full schema + migration, app shells, Docker, CI | ✅ |
 | 2 | Auth, tenants, RBAC, customers, tickets, conversations, inbox APIs + UI | ✅ |
-| 3 | AI understanding + LangGraph + conversation memory | ⏳ |
-| 4 | RAG, knowledge base, tool registry, mock commerce adapter | |
+| 3 | AI understanding + LangGraph + conversation memory | ✅ |
+| 4 | RAG, knowledge base, tool registry, mock commerce adapter | ⏳ |
 | 5 | Approvals, Copilot, response quality scoring | |
 | 6 | Multilingual, knowledge-gap detection | |
 | 7 | SLA engine, automation rules | |

@@ -195,3 +195,13 @@ async def test_realtime_event_is_sent_after_commit(client):
     await pubsub.aclose()
     await redis.aclose()
     assert seen_in_db.is_set()
+
+
+def test_stream_headers_prevent_proxy_buffering():
+    """Proxies (incl. the Next.js rewrite) must not gzip/buffer SSE, or live updates stall."""
+    from pathlib import Path
+
+    from app.api.routes import stream
+
+    src = Path(stream.__file__).read_text()
+    assert "no-transform" in src and "X-Accel-Buffering" in src

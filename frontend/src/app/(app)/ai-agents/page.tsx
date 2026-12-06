@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
-import { ModulePage } from "@/components/layout/module-page";
+import { AIAgentsView } from "@/components/ai/ai-agents-view";
 
 export const metadata: Metadata = { title: "AI Agents" };
 
 export default function Page() {
-  return <ModulePage href="/ai-agents" />;
+  return <AIAgentsView />;
 }

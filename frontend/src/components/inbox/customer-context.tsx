@@ -63,7 +63,7 @@ export function CustomerContext({ conversationId }: { conversationId: string }) 
         <p className="mt-3 text-xs text-muted-foreground">Prefers {languageName(c.preferred_language)}</p>
       </div>
       <Section title="Customer summary">
-        <p className="text-sm text-muted-foreground">{c.ai_summary ?? "AI customer summaries are generated once the AI engine is enabled (Phase 3)."}</p>
+        <p className="text-sm text-muted-foreground">{conv.data?.summary ?? c.ai_summary ?? "A summary appears after the AI reads this conversation."}</p>
       </Section>
       <Section title="Orders"><OrdersList customerId={c.id} compact /></Section>
       <Section title="Subscriptions"><SubscriptionsList customerId={c.id} /></Section>

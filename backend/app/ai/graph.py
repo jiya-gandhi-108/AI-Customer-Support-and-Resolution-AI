@@ -191,6 +191,39 @@ async def context_retriever(state: GraphState, config: RunnableConfig) -> dict:
     }
 
 
+def reconcile_understanding(
+    u: Understanding, *, follow_up: dict, pending: dict | None, memory: dict, language_guess: dict
+) -> dict:
+    """Deterministic post-processing of the model's understanding (shared with the eval runner)."""
+    intents = [i.model_dump() for i in u.intents]
+    labels = {i["label"] for i in intents}
+    is_follow_up = u.is_follow_up
+    # An answer to our question continues that intent; it is not a new inquiry.
+    if follow_up.get("is_follow_up") and pending and pending.get("intent"):
+        strong_new = [
+            i for i in intents if i["score"] >= 0.8 and i["label"] not in (pending["intent"], "general_inquiry")
+        ]
+        if not strong_new:
+            prev_score = max((i["score"] for i in intents if i["label"] == pending["intent"]), default=0)
+            intents = [i for i in intents if i["label"] != pending["intent"]]
+            intents.insert(0, {"label": pending["intent"], "score": max(0.7, prev_score)})
+            is_follow_up = True
+    if follow_up.get("refers_to_previous_issue") and not labels - {"complaint", "general_inquiry"}:
+        for prev in memory.get("last_intents", [])[:2]:
+            if prev not in {i["label"] for i in intents}:
+                intents.append({"label": prev, "score": 0.65})
+        is_follow_up = True
+    # Script-based detection is near-certain; otherwise trust the model.
+    language = u.language
+    if language_guess.get("confidence", 0) >= 0.9 and language_guess.get("code") != language:
+        language = language_guess["code"]
+    out = u.model_dump()
+    out.update(intents=intents, is_follow_up=is_follow_up, language=language)
+    if is_follow_up and intents and (not u.summary or "clarification" in u.summary.lower()):
+        out["summary"] = memory.get("summary") or f"Customer reports {intents[0]['label'].replace('_', ' ')}."
+    return out
+
+
 @traced("intent_classifier")
 async def intent_classifier(state: GraphState, config: RunnableConfig) -> dict:
     req = UnderstandingRequest(
@@ -206,39 +239,15 @@ async def intent_classifier(state: GraphState, config: RunnableConfig) -> dict:
         ],
     )
     u, meta = await factory.understand(req)
-    fol = state.get("follow_up") or {}
-    pending = state.get("pending_question")
-    memory = state.get("entity_memory") or {}
-    intents = [i.model_dump() for i in u.intents]
-    labels = {i["label"] for i in intents}
-
-    # Follow-up reconciliation: an answer to our question continues that intent, it is not a new inquiry.
-    if fol.get("is_follow_up") and pending and pending.get("intent"):
-        strong_new = [
-            i for i in intents if i["score"] >= 0.8 and i["label"] not in (pending["intent"], "general_inquiry")
-        ]
-        if not strong_new:
-            intents = [i for i in intents if i["label"] != pending["intent"]]
-            intents.insert(
-                0,
-                {
-                    "label": pending["intent"],
-                    "score": max(0.7, max((i["score"] for i in u.intents if i.label == pending["intent"]), default=0)),
-                },
-            )
-            u.is_follow_up = True
-    if fol.get("refers_to_previous_issue") and not labels - {"complaint", "general_inquiry"}:
-        for prev in memory.get("last_intents", [])[:2]:
-            if prev not in {i["label"] for i in intents}:
-                intents.append({"label": prev, "score": 0.65})
-        u.is_follow_up = True
-
-    # Language reconciliation: script-based detection is near-certain; otherwise trust the model.
-    g = state.get("language_guess") or {}
-    if g.get("confidence", 0) >= 0.9 and g.get("code") != u.language:
-        u.language = g["code"]
-    understanding = u.model_dump()
-    understanding["intents"] = intents
+    understanding = reconcile_understanding(
+        u,
+        follow_up=state.get("follow_up") or {},
+        pending=state.get("pending_question"),
+        memory=state.get("entity_memory") or {},
+        language_guess=state.get("language_guess") or {},
+    )
+    intents = understanding["intents"]
+    u.is_follow_up = understanding["is_follow_up"]
     usage = meta.usage
     top = intents[0] if intents else None
     return {

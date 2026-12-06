@@ -229,6 +229,8 @@ class ConversationOut(ORM):
     first_response_at: datetime | None
     resolved_at: datetime | None
     escalation_reason: str | None
+    handoff_summary: dict | None = None
+    pending_question: dict | None = None
     created_at: datetime
     is_demo: bool
     customer: CustomerBrief

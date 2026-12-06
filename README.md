@@ -17,8 +17,9 @@ Built phase by phase. Every phase is tested before the next one starts.
 |------:|-------|-------|
 | 1 | Architecture, full 33-table schema + migration, API foundation, app shell, Docker, CI | ✅ done |
 | 2 | Auth + sessions, workspaces, team invites, RBAC, customers, tickets, live inbox, demo workspace | ✅ done |
-| 3 | AI understanding engine, LangGraph, conversation memory | next |
-| 4–10 | AI understanding, RAG + tools, approvals + quality scoring, multilingual + gaps, SLA + automation, widget + integrations, analytics + audit, hardening + deploy | planned |
+| 3 | AI understanding (typos, multi-intent, follow-ups, 7 languages), 16-node LangGraph, memory, clarify/hand-off, Copilot, traces, eval set | ✅ done |
+| 4 | Knowledge base + RAG, tool registry, mock commerce adapter | next |
+| 5–10 | AI understanding, RAG + tools, approvals + quality scoring, multilingual + gaps, SLA + automation, widget + integrations, analytics + audit, hardening + deploy | planned |
 
 Pages for modules that are not built yet say so plainly. They never show placeholder numbers.
 
@@ -64,6 +65,15 @@ cd frontend
 npm install
 npm run dev
 ```
+
+## AI configuration
+
+Put `GEMINI_API_KEY` in `.env`, and confirm the model names (`GEMINI_CHAT_MODEL` and others) in Google AI
+Studio, because Google renames them often. Without a key, ResolveAI runs on a rule-based fallback and shows
+that clearly in AI Agents. Optional `LLM_PRICE_INPUT_PER_M` / `LLM_PRICE_OUTPUT_PER_M` turn on cost
+estimates. `AI_EXECUTION_MODE=celery` runs AI work in the worker (the Docker default), `inline` runs it
+in the API process, and `off` disables it. Measure accuracy with `eval/run_understanding.py` (see
+`eval/README.md`).
 
 ## Tests
 

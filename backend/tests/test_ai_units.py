@@ -149,3 +149,11 @@ def test_quality_blocks_unexecuted_action_claims_and_leaks():
         clarification=None,
     )
     assert wrong_lang["outcome"] == "review"
+
+
+async def test_plain_lowercase_message_is_not_marked_frustrated():
+    for text in ("i havnt recived my order", "Where is my order ORD-10482", "please check my refund status"):
+        u, _ = await HeuristicProvider().understand(UnderstandingRequest(text, normalize_text(text), "en"))
+        assert u.sentiment != "highly_frustrated", text
+    u, _ = await HeuristicProvider().understand(UnderstandingRequest("WHERE IS MY ORDER, this is not ok", "", "en"))
+    assert u.sentiment == "highly_frustrated"
