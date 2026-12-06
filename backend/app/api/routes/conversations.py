@@ -142,6 +142,7 @@ async def list_conversations(
     sentiment: list[Sentiment] | None = Query(default=None),
     assigned: str | None = Query(default=None, pattern=r"^(me|unassigned|[0-9a-fA-F-]{36})$"),
     mode: list[HandlingMode] | None = Query(default=None),
+    customer_id: uuid.UUID | None = None,
     date_from: date | None = None,
     date_to: date | None = None,
     page: int = Query(1, ge=1),
@@ -182,6 +183,8 @@ async def list_conversations(
         f.append(Conversation.assigned_agent_id == uuid.UUID(assigned))
     if mode:
         f.append(Conversation.handling_mode.in_(mode))
+    if customer_id:
+        f.append(Conversation.customer_id == customer_id)
     if date_from:
         f.append(Conversation.last_message_at >= datetime.combine(date_from, time.min, tzinfo=UTC))
     if date_to:

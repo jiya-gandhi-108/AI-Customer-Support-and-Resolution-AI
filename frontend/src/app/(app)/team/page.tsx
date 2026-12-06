@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
-import { ModulePage } from "@/components/layout/module-page";
+import { TeamView } from "@/components/team/team-view";
 
 export const metadata: Metadata = { title: "Team" };
 
 export default function Page() {
-  return <ModulePage href="/team" />;
+  return <TeamView />;
 }

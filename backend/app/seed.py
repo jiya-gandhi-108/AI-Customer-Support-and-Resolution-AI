@@ -332,7 +332,11 @@ async def seed() -> dict:
         org.default_handling_mode = "copilot"
         for email, _, role in DEMO_USERS[1:]:
             db.add(OrganizationMember(organization_id=org.id, user_id=users[email].id, role=role))
-        agents = [users[e].id for e, _, r in DEMO_USERS if r in (RoleName.SUPPORT_AGENT, RoleName.SUPPORT_MANAGER)]
+        agents = [
+            users[e].id
+            for e, _, r in DEMO_USERS
+            if r in (RoleName.OWNER, RoleName.SUPPORT_AGENT, RoleName.SUPPORT_MANAGER)
+        ]
 
         products = []
         for sku, name, cat, price in PRODUCTS:
@@ -453,7 +457,22 @@ async def seed() -> dict:
             pool = [c for c in customers if (c.preferred_language or "en") == lang] or customers
             cust = pool[i % len(pool)]
             order = rng.choice(orders_by_customer[cust.id])
-            created = now - timedelta(days=rng.randint(0, 45), hours=rng.randint(0, 23), minutes=rng.randint(0, 59))
+            is_closed_case = rng.random() < 0.45
+            if is_closed_case:  # older, finished cases
+                created = now - timedelta(days=rng.randint(2, 45), hours=rng.randint(0, 23), minutes=rng.randint(0, 59))
+            else:  # the live queue: mostly recent, a few aging items
+                created = now - timedelta(
+                    hours=rng.choice(
+                        [
+                            rng.randint(0, 2),
+                            rng.randint(0, 3),
+                            rng.randint(1, 5),
+                            rng.randint(3, 10),
+                            rng.randint(10, 40),
+                        ]
+                    ),
+                    minutes=rng.randint(0, 59),
+                )
             text = opener.format(order=order.order_number)
             has_conv = i < 40
             conv = None
@@ -566,7 +585,12 @@ async def seed() -> dict:
                 assignee = (
                     None if tstatus == TicketStatus.NEW else (conv.assigned_agent_id if conv else rng.choice(agents))
                 )
-                resolved = created + timedelta(hours=rng.randint(1, 72)) if tstatus in statuses_closed else None
+                # Most finished tickets resolve inside the SLA window; some run over (real breaches exist).
+                resolved = (
+                    created + timedelta(hours=rng.choice([1, 1, 2, 2, 3, 3, 4, 6, 10, 30]), minutes=rng.randint(0, 59))
+                    if tstatus in statuses_closed
+                    else None
+                )
                 ai_status = (
                     AIHandlingStatus.AI_RESOLVED
                     if conv and conv.handling_mode == HandlingMode.AI and tstatus in statuses_closed

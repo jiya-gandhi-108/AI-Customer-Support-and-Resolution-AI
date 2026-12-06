@@ -1,15 +1,26 @@
 "use client";
 
-import { CornerDownLeft, Search } from "lucide-react";
+import { useQuery } from "@tanstack/react-query";
+import { CornerDownLeft, Search, Ticket, UserRound } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { api } from "@/lib/api";
 import { NAV_ITEMS } from "@/lib/navigation";
+import type { SearchHit } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
-/**
- * Global search. Phase 1 searches pages; Phase 2 adds tickets, customers and conversations
- * from the API under the same keyboard-driven list.
- */
+type Result = { key: string; href: string; label: string; description: string; icon: typeof Search };
+
+function useDebounced<T>(value: T, ms: number): T {
+  const [v, setV] = useState(value);
+  useEffect(() => {
+    const t = setTimeout(() => setV(value), ms);
+    return () => clearTimeout(t);
+  }, [value, ms]);
+  return v;
+}
+
+/** Global search across pages, tickets (#number or subject) and customers (name or email). */
 export function GlobalSearch() {
   const router = useRouter();
   const inputRef = useRef<HTMLInputElement>(null);
@@ -17,13 +28,28 @@ export function GlobalSearch() {
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(0);
 
-  const results = useMemo(() => {
+  const debounced = useDebounced(query.trim(), 200);
+  const records = useQuery({
+    queryKey: ["search", debounced],
+    queryFn: () => api<SearchHit[]>("/search", { query: { q: debounced } }),
+    enabled: debounced.length >= 2,
+    staleTime: 10_000,
+  });
+
+  const results = useMemo<Result[]>(() => {
     const q = query.trim().toLowerCase();
     if (!q) return [];
-    return NAV_ITEMS.filter(
+    const pages: Result[] = NAV_ITEMS.filter(
       (i) => i.label.toLowerCase().includes(q) || i.description.toLowerCase().includes(q),
-    ).slice(0, 8);
-  }, [query]);
+    )
+      .slice(0, 4)
+      .map((i) => ({ key: i.href, href: i.href, label: i.label, description: i.description, icon: i.icon }));
+    const hits: Result[] = (records.data ?? []).map((h) => ({
+      key: `${h.kind}:${h.id}`, href: h.href, label: h.title, description: h.subtitle ?? h.kind,
+      icon: h.kind === "ticket" ? Ticket : UserRound,
+    }));
+    return [...hits, ...pages].slice(0, 10);
+  }, [query, records.data]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -40,7 +66,7 @@ export function GlobalSearch() {
     router.push(href);
     setQuery("");
     setOpen(false);
-    inputRef.current?.blur();
+    (document.activeElement as HTMLElement | null)?.blur();
   };
 
   return (
@@ -73,7 +99,7 @@ export function GlobalSearch() {
             go(results[active].href);
           } else if (e.key === "Escape") {
             setOpen(false);
-            inputRef.current?.blur();
+            e.currentTarget.blur();
           }
         }}
         className="h-9 w-full rounded-md border border-border bg-surface-muted pl-9 pr-14 text-sm placeholder:text-muted-foreground focus:border-border-strong focus:bg-surface focus:outline-none"
@@ -89,13 +115,15 @@ export function GlobalSearch() {
           className="absolute left-0 right-0 top-11 z-50 overflow-hidden rounded-lg border border-border bg-surface p-1 shadow-lg"
         >
           {results.length === 0 ? (
-            <li className="px-3 py-6 text-center text-sm text-muted-foreground">No matches for “{query}”</li>
+            <li className="px-3 py-6 text-center text-sm text-muted-foreground">
+              {records.isFetching ? "Searching…" : <>No matches for “{query}”</>}
+            </li>
           ) : (
             results.map((r, idx) => {
               const Icon = r.icon;
               return (
                 <li
-                  key={r.href}
+                  key={r.key}
                   role="option"
                   aria-selected={idx === active}
                   onMouseDown={(e) => {

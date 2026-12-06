@@ -120,7 +120,23 @@ than reshaping core tables. Highlights:
 * `is_demo` flags on customers, conversations, tickets, orders and documents keep seeded demo
   data apart from real records.
 
-## 6. Security baseline
+## 6. Authentication and real time (Phase 2)
+
+* **Sessions.** Login returns a 15-minute JWT access token, which the browser keeps in memory only.
+  A refresh token sits in an httpOnly, SameSite=Lax cookie scoped to `/api/auth`. Every refresh
+  rotates it (`user_sessions.family_id`). Replaying an already-rotated token revokes the whole
+  family, which ends the stolen session and the real one.
+* **Same-origin API.** Next.js rewrites `/api/*` to the FastAPI service, so the browser never makes
+  cross-origin calls and the cookie never leaves the first party.
+* **Real time.** Writes publish workspace-scoped events to Redis (`rt:org:<id>`), and
+  `/api/stream` relays them to browsers over SSE. Events raised inside a request are held until the
+  database transaction commits, so a client that refetches on an event always sees the committed
+  state. The stream resolves auth with a short-lived DB session, so long streams never hold a pool
+  connection.
+* **Audit chain.** `record_audit` takes a per-organization advisory lock and hashes each row together
+  with the previous row's hash. `verify_chain` recomputes the chain to detect tampering.
+
+## 7. Security baseline
 
 Argon2 password hashing · short-lived JWT access tokens + rotating refresh tokens · RBAC
 (Owner, Administrator, Support Manager, Support Agent, Viewer) enforced by permission strings ·
@@ -128,20 +144,20 @@ Redis rate limiting · strict CORS allowlist · Fernet-encrypted integration cre
 upload validation (MIME sniffing + size limits) · PII redaction in logs · origin allowlist for
 the widget.
 
-## 7. Observability
+## 8. Observability
 
 structlog JSON logs carry `request_id`, `organization_id`, `conversation_id` and `execution_id`.
 OpenTelemetry instrumentation for FastAPI, SQLAlchemy and outbound HTTP is configured through
 `OTEL_EXPORTER_OTLP_ENDPOINT` and stays off when that variable is unset. Token usage and cost
 are recorded per node in `agent_traces`.
 
-## 8. Phase plan
+## 9. Phase plan
 
 | Phase | Scope | Status |
 |------:|-------|--------|
 | 1 | Architecture, monorepo, full schema + migration, app shells, Docker, CI | ✅ |
-| 2 | Auth, tenants, RBAC, customers, tickets, conversations, inbox APIs + UI | ⏳ |
-| 3 | AI understanding + LangGraph + conversation memory | |
+| 2 | Auth, tenants, RBAC, customers, tickets, conversations, inbox APIs + UI | ✅ |
+| 3 | AI understanding + LangGraph + conversation memory | ⏳ |
 | 4 | RAG, knowledge base, tool registry, mock commerce adapter | |
 | 5 | Approvals, Copilot, response quality scoring | |
 | 6 | Multilingual, knowledge-gap detection | |

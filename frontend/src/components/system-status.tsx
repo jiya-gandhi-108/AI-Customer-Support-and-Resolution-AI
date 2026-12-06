@@ -5,7 +5,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { API_URL, getReadiness, type Readiness } from "@/lib/api";
+import { getReadiness, type Readiness } from "@/lib/api";
 
 const LABELS: Record<string, string> = {
   database: "PostgreSQL",
@@ -38,7 +38,7 @@ export function SystemStatus() {
       <CardHeader className="flex-row items-start justify-between gap-4">
         <div>
           <CardTitle>System status</CardTitle>
-          <CardDescription>Live readiness of the API and its dependencies ({API_URL}).</CardDescription>
+          <CardDescription>Live readiness of the API and its dependencies.</CardDescription>
         </div>
         <Button variant="secondary" size="sm" onClick={load} disabled={state.kind === "loading"}>
           <RefreshCw className={state.kind === "loading" ? "animate-spin" : undefined} /> Refresh

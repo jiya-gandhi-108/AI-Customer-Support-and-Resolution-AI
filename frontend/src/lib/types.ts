@@ -1,0 +1,91 @@
+// Mirrors backend Pydantic schemas (app/schemas/*).
+
+export type Role = "owner" | "admin" | "support_manager" | "support_agent" | "viewer";
+export type Priority = "low" | "normal" | "high" | "critical";
+export type TicketStatus =
+  | "new" | "open" | "in_progress" | "waiting_for_customer" | "waiting_for_internal" | "escalated" | "resolved" | "closed";
+export type ConversationStatus =
+  | "open" | "waiting_for_customer" | "waiting_for_agent" | "escalated" | "resolved" | "archived";
+export type HandlingMode = "ai" | "human" | "copilot";
+export type Sentiment = "positive" | "neutral" | "negative" | "highly_frustrated";
+export type MessageSender = "customer" | "ai" | "agent" | "system";
+export type CustomerStatus = "active" | "inactive" | "blocked" | "vip";
+export type AIHandlingStatus = "not_handled" | "ai_handling" | "ai_resolved" | "human_takeover" | "escalated";
+
+export type Page<T> = { items: T[]; total: number; page: number; page_size: number };
+
+export type User = { id: string; email: string; full_name: string; avatar_url?: string | null };
+export type WorkspaceSummary = { id: string; name: string; slug: string; role: Role; is_demo: boolean };
+export type TokenResponse = { access_token: string; expires_in: number; user: User; workspaces: WorkspaceSummary[] };
+export type Workspace = WorkspaceSummary & {
+  public_key: string;
+  timezone: string;
+  default_language: string;
+  default_handling_mode: HandlingMode;
+  permissions: string[];
+};
+
+export type AgentBrief = { id: string; full_name: string };
+export type CustomerBrief = {
+  id: string; name: string; email: string | null; phone: string | null; status: CustomerStatus; tags: string[];
+  is_demo: boolean;
+};
+export type Customer = CustomerBrief & {
+  external_id: string | null; preferred_language: string | null; registered_at: string | null;
+  last_interaction_at: string | null; notes: string | null; ai_summary: string | null; created_at: string;
+  open_tickets: number; total_tickets: number; total_orders: number; lifetime_value: string;
+};
+export type Order = {
+  id: string; order_number: string; status: string; total_amount: string; currency: string;
+  line_items: { sku: string; name: string; quantity: number; unit_price: string }[];
+  carrier: string | null; tracking_number: string | null; placed_at: string; estimated_delivery_at: string | null;
+  delivered_at: string | null; refunded_amount: string;
+};
+export type Subscription = {
+  id: string; subscription_number: string; plan_name: string; status: string; amount: string; currency: string;
+  billing_interval: string; started_at: string; current_period_end: string | null; cancelled_at: string | null;
+};
+export type ActivityItem = { at: string; kind: string; title: string; ref_id: string | null };
+
+export type Ticket = {
+  id: string; number: number; subject: string; description: string | null; category: string | null;
+  priority: Priority; status: TicketStatus; ai_handling_status: AIHandlingStatus; tags: string[];
+  customer_id: string; conversation_id: string | null; assigned_agent_id: string | null; merged_into_id: string | null;
+  created_at: string; updated_at: string; resolved_at: string | null; first_response_at: string | null;
+  resolution_due_at: string | null; sla_status: string | null; reopened_count: number; is_demo: boolean;
+  customer: CustomerBrief | null; assigned_agent: AgentBrief | null;
+};
+export type TicketEvent = {
+  id: string; actor_type: string; actor_user_id: string | null; event_type: string; from_value: string | null;
+  to_value: string | null; data: Record<string, unknown>; created_at: string;
+};
+export type Note = {
+  id: string; body: string; author_user_id: string | null; is_ai_drafted: boolean; created_at: string;
+  author_name: string | null;
+};
+
+export type Message = {
+  id: string; sender_type: MessageSender; sender_user_id: string | null; original_text: string;
+  normalized_text: string | null; language: string | null; is_mixed_language: boolean;
+  ai_annotations: Record<string, unknown> | null; attachments: unknown[]; edited_at: string | null;
+  edited_text: string | null; created_at: string; sender_name: string | null;
+};
+export type Conversation = {
+  id: string; channel: string; status: ConversationStatus; handling_mode: HandlingMode; priority: Priority;
+  sentiment: Sentiment | null; category: string | null; subject: string | null; language: string | null;
+  summary: string | null; unread_count: number; last_message_at: string | null; first_response_at: string | null;
+  resolved_at: string | null; escalation_reason: string | null; created_at: string; is_demo: boolean;
+  customer: CustomerBrief; assigned_agent: AgentBrief | null; last_message_preview: string | null;
+  last_message_sender: MessageSender | null; ticket_id: string | null; ticket_number: number | null;
+};
+export type ConversationDetail = Conversation & { messages: Message[]; notes: Note[] };
+
+export type Member = {
+  id: string; user_id: string | null; full_name: string | null; email: string; role: Role;
+  status: "invited" | "active" | "disabled"; created_at: string; last_login_at: string | null;
+  open_tickets: number; open_conversations: number;
+};
+export type Language = {
+  code: string; name: string; native_name: string; is_rtl: boolean; is_enabled: boolean; is_default: boolean;
+};
+export type SearchHit = { kind: string; id: string; title: string; subtitle: string | null; href: string };

@@ -1,8 +1,13 @@
 import type { Metadata } from "next";
-import { ModulePage } from "@/components/layout/module-page";
+import { Suspense } from "react";
+import { InboxView } from "@/components/inbox/inbox-view";
 
 export const metadata: Metadata = { title: "Inbox" };
 
 export default function Page() {
-  return <ModulePage href="/inbox" />;
+  return (
+    <Suspense>
+      <InboxView />
+    </Suspense>
+  );
 }

@@ -29,7 +29,7 @@ export type NavItem = {
 
 export const NAV_ITEMS: NavItem[] = [
   { href: "/overview", label: "Overview", icon: LayoutDashboard, group: "Support", phase: 9,
-    description: "Operational KPIs, trends and AI-generated insights from real activity." },
+    description: "Live queue snapshot; full KPIs, trends and AI insights from real activity." },
   { href: "/inbox", label: "Inbox", icon: Inbox, group: "Support", phase: 2,
     description: "Three-column conversation workspace with AI, Human and Copilot modes." },
   { href: "/tickets", label: "Tickets", icon: Ticket, group: "Support", phase: 2,

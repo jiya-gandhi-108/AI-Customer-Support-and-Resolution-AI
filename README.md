@@ -16,15 +16,16 @@ Built phase by phase. Every phase is tested before the next one starts.
 | Phase | Scope | State |
 |------:|-------|-------|
 | 1 | Architecture, full 33-table schema + migration, API foundation, app shell, Docker, CI | ✅ done |
-| 2 | Auth, tenants, RBAC, customers, tickets, conversations, inbox | next |
-| 3–10 | AI understanding, RAG + tools, approvals + quality scoring, multilingual + gaps, SLA + automation, widget + integrations, analytics + audit, hardening + deploy | planned |
+| 2 | Auth + sessions, workspaces, team invites, RBAC, customers, tickets, live inbox, demo workspace | ✅ done |
+| 3 | AI understanding engine, LangGraph, conversation memory | next |
+| 4–10 | AI understanding, RAG + tools, approvals + quality scoring, multilingual + gaps, SLA + automation, widget + integrations, analytics + audit, hardening + deploy | planned |
 
 Pages for modules that are not built yet say so plainly. They never show placeholder numbers.
 
 ## Quick start (Docker)
 
 ```bash
-cp .env.example .env          # add GEMINI_API_KEY (needed from Phase 3)
+cp .env.example .env          # set SECRET_KEY; GEMINI_API_KEY is needed from Phase 3
 docker compose up -d --build
 ```
 
@@ -33,6 +34,18 @@ docker compose up -d --build
 * Readiness: http://localhost:8000/api/health/ready (Settings → System status shows the same data)
 
 The API container runs `alembic upgrade head` on start.
+
+### Demo workspace
+
+```bash
+docker compose exec api python -m app.seed      # or: cd backend && python -m app.seed
+```
+
+This creates **Lumen Home (Demo)** with 42 customers, 115 orders, 72 tickets and 40 conversations
+in 7 languages, including typo-heavy messages. Every record is flagged `is_demo`. Sign in at
+`/login` with **Open the demo workspace**, or use `demo@resolveai.dev` / `ResolveAI-demo-2026`.
+Other demo users: `manager@`, `arun@`, `sofia@` and `viewer@resolveai.dev`, all with the same
+password. Running the seed again replaces the demo workspace.
 
 ## Local development
 

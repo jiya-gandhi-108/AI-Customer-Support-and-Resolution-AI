@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
-import { ModulePage } from "@/components/layout/module-page";
+import { OverviewView } from "@/components/overview/overview-view";
 
 export const metadata: Metadata = { title: "Overview" };
 
 export default function Page() {
-  return <ModulePage href="/overview" />;
+  return <OverviewView />;
 }

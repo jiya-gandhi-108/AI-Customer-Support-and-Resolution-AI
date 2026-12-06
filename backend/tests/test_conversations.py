@@ -152,3 +152,46 @@ async def test_audit_chain_is_valid(client):
     async with get_sessionmaker()() as db:
         ok, broken = await verify_chain(db, uuid.UUID(acc.workspace_id))
     assert ok, f"chain broken at {broken}"
+
+
+async def test_realtime_event_is_sent_after_commit(client):
+    """A subscriber that refetches on `message.created` must see the committed message."""
+    import asyncio
+    import json
+    import uuid
+
+    from redis.asyncio import Redis
+    from sqlalchemy import select
+
+    from app.core.config import get_settings
+    from app.db.session import get_sessionmaker
+    from app.models import Message
+    from app.services.realtime import channel_for
+
+    acc = await signup(client)
+    cust = await make_customer(client, acc)
+    conv = await _conversation(client, acc, cust)
+    redis = Redis.from_url(get_settings().redis_url, decode_responses=True)
+    pubsub = redis.pubsub()
+    await pubsub.subscribe(channel_for(uuid.UUID(acc.workspace_id)))
+    await pubsub.get_message(timeout=1)  # subscribe ack
+
+    seen_in_db = asyncio.Event()
+
+    async def listen():
+        while True:
+            msg = await pubsub.get_message(ignore_subscribe_messages=True, timeout=5)
+            if msg and json.loads(msg["data"])["event"] == "message.created":
+                mid = json.loads(msg["data"])["data"]["message"]["id"]
+                async with get_sessionmaker()() as db:
+                    if await db.scalar(select(Message.id).where(Message.id == uuid.UUID(mid))):
+                        seen_in_db.set()
+                return
+
+    task = asyncio.create_task(listen())
+    r = await client.post(f"/api/conversations/{conv['id']}/messages", json={"text": "hello"}, headers=acc.headers)
+    assert r.status_code == 201
+    await asyncio.wait_for(task, 5)
+    await pubsub.aclose()
+    await redis.aclose()
+    assert seen_in_db.is_set()

@@ -26,14 +26,22 @@ def get_sessionmaker() -> async_sessionmaker[AsyncSession]:
 
 
 async def get_db() -> AsyncIterator[AsyncSession]:
-    """FastAPI dependency: one session per request; commit on success, roll back on error."""
+    """FastAPI dependency: one session per request; commit on success, roll back on error.
+
+    Realtime events published during the request are delivered only after a successful commit.
+    """
+    from app.services import realtime
+
+    token = realtime.begin_deferred()
     async with get_sessionmaker()() as session:
         try:
             yield session
             await session.commit()
         except Exception:
             await session.rollback()
+            await realtime.flush_deferred(token, send=False)
             raise
+    await realtime.flush_deferred(token, send=True)
 
 
 async def dispose_engine() -> None:
