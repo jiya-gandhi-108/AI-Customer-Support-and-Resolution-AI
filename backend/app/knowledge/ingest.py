@@ -1,5 +1,6 @@
 """Ingestion: parse → clean → chunk → embed → index. Runs after commit (in-process or Celery)."""
 
+import asyncio
 import uuid
 from datetime import UTC, datetime
 from pathlib import Path
@@ -44,7 +45,7 @@ async def ingest_document(document_id: uuid.UUID) -> None:
         if dtype == DocumentType.FAQ:
             sections = faq_sections(text or "", title)
         else:
-            data = Path(path).read_bytes()
+            data = await asyncio.to_thread(Path(path).read_bytes)
             sections = parse_document(dtype, data, title)
         chunks = chunk_sections(sections, s.chunk_target_tokens, s.chunk_overlap_tokens)
         if not chunks:

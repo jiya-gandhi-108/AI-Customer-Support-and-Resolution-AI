@@ -1,3 +1,4 @@
+import asyncio
 import hashlib
 import uuid
 from datetime import datetime
@@ -250,8 +251,8 @@ async def _create(
     await db.flush()
     if data is not None:
         path = storage_path(ctx.organization_id, doc.id, filename or "document")
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_bytes(data)
+        await asyncio.to_thread(path.parent.mkdir, parents=True, exist_ok=True)
+        await asyncio.to_thread(path.write_bytes, data)
         doc.storage_path, doc.size_bytes = str(path), len(data)
         doc.checksum_sha256 = hashlib.sha256(data).hexdigest()
     await record_audit(
@@ -497,7 +498,7 @@ async def delete_document(
         data={"title": d.title, "version": d.version},
     )
     if d.storage_path:
-        Path(d.storage_path).unlink(missing_ok=True)
+        await asyncio.to_thread(Path(d.storage_path).unlink, missing_ok=True)
     await db.delete(d)
 
 

@@ -235,3 +235,17 @@ class GapSignal(StrEnum):
     ESCALATED_TOPIC = "escalated_topic"
     UNRESOLVED = "unresolved"
     CONTRADICTORY_DOCS = "contradictory_docs"
+
+
+class CommerceRequestKind(StrEnum):
+    REFUND = "refund"
+    RETURN = "return"
+    EXCHANGE = "exchange"
+
+
+class CommerceRequestStatus(StrEnum):
+    PENDING_APPROVAL = "pending_approval"
+    REJECTED = "rejected"
+    SUBMITTED = "submitted"  # sent to the commerce platform
+    COMPLETED = "completed"
+    FAILED = "failed"

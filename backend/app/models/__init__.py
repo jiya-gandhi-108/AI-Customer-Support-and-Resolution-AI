@@ -8,7 +8,7 @@ from app.models.ai import (
     ResponseQualityScore,
     ToolCall,
 )
-from app.models.commerce import Customer, Order, Product, Subscription
+from app.models.commerce import CommerceRequest, Customer, Order, Product, Subscription
 from app.models.knowledge import DocumentChunk, Embedding, KnowledgeDocument, KnowledgeGapRecord
 from app.models.ops import (
     AuditLog,
@@ -27,6 +27,7 @@ from app.models.tenancy import Organization, OrganizationMember, Role, User, Use
 
 __all__ = [
     "AgentExecution",
+    "CommerceRequest",
     "AgentTrace",
     "ApprovalRequest",
     "AuditLog",

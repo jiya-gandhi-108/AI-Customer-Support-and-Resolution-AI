@@ -1,0 +1,26 @@
+"""Adapter selection: a connected `rest_commerce` integration wins; otherwise the mock adapter."""
+
+import uuid
+
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.crypto import decrypt
+from app.models import Integration
+from app.models.enums import IntegrationStatus
+from app.tools.commerce.base import CommerceAdapter
+from app.tools.commerce.mock import MockCommerceAdapter
+from app.tools.commerce.rest import RestCommerceAdapter
+
+
+async def get_adapter(db: AsyncSession, organization_id: uuid.UUID) -> CommerceAdapter:
+    integ = await db.scalar(
+        select(Integration).where(
+            Integration.organization_id == organization_id,
+            Integration.provider == "rest_commerce",
+            Integration.status == IntegrationStatus.CONNECTED,
+        )
+    )
+    if integ and integ.encrypted_credentials and integ.config.get("base_url"):
+        return RestCommerceAdapter(integ.config["base_url"], decrypt(integ.encrypted_credentials))
+    return MockCommerceAdapter(db, organization_id)

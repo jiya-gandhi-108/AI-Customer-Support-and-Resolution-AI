@@ -7,7 +7,14 @@ from sqlalchemy.dialects.postgresql import ARRAY, JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base, DemoFlag, TenantOwned, Timestamps, UUIDPk
-from app.models.enums import CustomerStatus, OrderStatus, SubscriptionStatus, db_enum
+from app.models.enums import (
+    CommerceRequestKind,
+    CommerceRequestStatus,
+    CustomerStatus,
+    OrderStatus,
+    SubscriptionStatus,
+    db_enum,
+)
 
 
 class Customer(UUIDPk, Timestamps, TenantOwned, DemoFlag, Base):
@@ -105,3 +112,39 @@ class Subscription(UUIDPk, Timestamps, TenantOwned, DemoFlag, Base):
     started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     current_period_end: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     cancelled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class CommerceRequest(UUIDPk, Timestamps, TenantOwned, Base):
+    """Refund / return / exchange requests raised by agents or the AI, executed through the commerce adapter."""
+
+    __tablename__ = "commerce_requests"
+    __table_args__ = (
+        Index("ix_commerce_requests_org_order", "organization_id", "order_id"),
+        CheckConstraint("amount IS NULL OR amount >= 0", name="amount_nonneg"),
+    )
+
+    customer_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("customers.id", ondelete="CASCADE"), nullable=False
+    )
+    order_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("orders.id", ondelete="CASCADE"), nullable=False
+    )
+    conversation_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("conversations.id", ondelete="SET NULL")
+    )
+    kind: Mapped[CommerceRequestKind] = mapped_column(
+        db_enum(CommerceRequestKind, "commerce_request_kind"), nullable=False
+    )
+    status: Mapped[CommerceRequestStatus] = mapped_column(
+        db_enum(CommerceRequestStatus, "commerce_request_status"), nullable=False
+    )
+    amount: Mapped[Decimal | None] = mapped_column(Numeric(12, 2))
+    currency: Mapped[str] = mapped_column(String(3), default="USD", server_default="USD", nullable=False)
+    reason: Mapped[str] = mapped_column(Text, nullable=False)
+    items: Mapped[list[dict]] = mapped_column(JSONB, default=list, server_default="[]", nullable=False)
+    eligibility: Mapped[dict] = mapped_column(JSONB, default=dict, server_default="{}", nullable=False)
+    external_ref: Mapped[str | None] = mapped_column(String(120))
+    tool_call_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("tool_calls.id", ondelete="SET NULL")
+    )
+    requested_by: Mapped[str] = mapped_column(String(20), nullable=False)  # ai | user | automation

@@ -44,6 +44,7 @@ EXPECTED_TABLES = {
     "widget_sessions",
     "knowledge_gap_records",
     "user_sessions",  # Phase 2: refresh-token sessions
+    "commerce_requests",  # Phase 4: refund/return requests
 }
 # Tables that are global or whose organization link is intentionally optional.
 NON_TENANT_TABLES = {"users", "organizations", "user_sessions"}
