@@ -3,7 +3,7 @@ from typing import Literal, Protocol
 
 from app.ai.schemas import GeneratedReply, ProviderMeta, Understanding
 
-ReplyKind = Literal["clarify", "handoff", "safe_reply", "acknowledge"]
+ReplyKind = Literal["clarify", "handoff", "safe_reply", "acknowledge", "answer"]
 
 
 @dataclass
@@ -26,6 +26,9 @@ class ReplyRequest:
     clarification: dict | None = None  # Clarification as dict
     handoff_reason: str | None = None
     latest_customer_text: str = ""
+    facts: list[str] = field(default_factory=list)  # verified statements from tools
+    sources: list[dict] = field(default_factory=list)  # [{"title", "section", "excerpt"}] from the knowledge base
+    also_handing_off: bool = False
 
 
 class LLMProvider(Protocol):

@@ -218,13 +218,13 @@ T = {
         "ar": "مرحباً {name}،",
     },
     "ask_order": {
-        "en": "could you share your order number (for example ORD-10482) so I can look into this?",
-        "es": "¿podría indicarme su número de pedido (por ejemplo ORD-10482) para revisarlo?",
-        "fr": "pourriez-vous m'indiquer votre numéro de commande (par exemple ORD-10482) ?",
-        "de": "könnten Sie mir Ihre Bestellnummer (z. B. ORD-10482) mitteilen?",
-        "pt": "poderia informar o número do seu pedido (por exemplo ORD-10482)?",
-        "hi": "क्या आप अपना ऑर्डर नंबर (जैसे ORD-10482) बता सकते हैं?",
-        "ar": "هل يمكنك مشاركة رقم طلبك (مثلاً ORD-10482) لأتمكن من المساعدة؟",
+        "en": "could you share your order number (it starts with ORD-) so I can look into this?",
+        "es": "¿podría indicarme su número de pedido (empieza por ORD-) para revisarlo?",
+        "fr": "pourriez-vous m'indiquer votre numéro de commande (il commence par ORD-) ?",
+        "de": "könnten Sie mir Ihre Bestellnummer (sie beginnt mit ORD-) mitteilen?",
+        "pt": "poderia informar o número do seu pedido (começa com ORD-)?",
+        "hi": "क्या आप अपना ऑर्डर नंबर (यह ORD- से शुरू होता है) बता सकते हैं?",
+        "ar": "هل يمكنك مشاركة رقم طلبك (يبدأ بـ ORD-) لأتمكن من المساعدة؟",
     },
     "choose": {
         "en": "which order is this about? {options}",
@@ -254,7 +254,7 @@ T = {
         "ar": "لم أجد الطلب {options} في حسابك. هل يمكنك التحقق من الرقم؟",
     },
     "ask_sub": {
-        "en": "could you confirm which subscription you mean (for example SUB-5012)?",
+        "en": "could you confirm which subscription you mean (it starts with SUB-)?",
         "es": "¿podría confirmar a qué suscripción se refiere?",
         "fr": "pourriez-vous confirmer l'abonnement concerné ?",
         "de": "welches Abonnement meinen Sie?",
@@ -317,4 +317,17 @@ def template_reply(req: ReplyRequest) -> str:
         return f"{greet} {body.format(options=options)}"
     if req.kind == "safe_reply":
         return f"{greet} {_t('safe', lang)}"
-    return f"{greet} {_t('handoff', lang)}"
+    if req.kind == "acknowledge":
+        return f"{greet} {_t('ack', lang)}"
+    if req.kind == "answer":
+        # Offline fallback: facts and knowledge excerpts are English; the quality gate holds non-English mismatches.
+        body = " ".join(req.facts)
+        if req.sources:
+            src = req.sources[0]
+            body = (
+                body + " " if body else ""
+            ) + f"According to our {src['title']} ({src['section']}): {src['excerpt']}"
+        tail = f" {_t('handoff', lang)}" if req.also_handing_off else ""
+        return f"{greet} {body}{tail}".strip()
+    facts = (" " + " ".join(req.facts)) if req.facts else ""
+    return f"{greet}{facts} {_t('handoff', lang)}"

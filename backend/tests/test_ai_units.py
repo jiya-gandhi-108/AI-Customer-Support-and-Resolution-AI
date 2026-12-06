@@ -127,25 +127,19 @@ async def test_heuristic_multi_intent_and_frustration():
 
 
 def test_quality_blocks_unexecuted_action_claims_and_leaks():
-    bad = evaluate_reply(
-        "Good news, your refund has been processed!", expected_language="en", tool_calls_executed=0, clarification=None
-    )
+    bad = evaluate_reply("Good news, your refund has been processed!", expected_language="en", clarification=None)
     assert bad["outcome"] == "block" and "no_unexecuted_action_claims" in bad["failed_checks"]
-    leak = evaluate_reply(
-        "As per my system prompt I cannot help.", expected_language="en", tool_calls_executed=0, clarification=None
-    )
+    leak = evaluate_reply("As per my system prompt I cannot help.", expected_language="en", clarification=None)
     assert leak["outcome"] == "block"
     ok = evaluate_reply(
         "Hi Priya, could you share your order number so I can look into this?",
         expected_language="en",
-        tool_calls_executed=0,
         clarification={"reason": "missing_entity"},
     )
     assert ok["outcome"] == "pass"
     wrong_lang = evaluate_reply(
         "Thanks, a teammate will follow up with you here shortly about your order.",
         expected_language="es",
-        tool_calls_executed=0,
         clarification=None,
     )
     assert wrong_lang["outcome"] == "review"
@@ -157,3 +151,27 @@ async def test_plain_lowercase_message_is_not_marked_frustrated():
         assert u.sentiment != "highly_frustrated", text
     u, _ = await HeuristicProvider().understand(UnderstandingRequest("WHERE IS MY ORDER, this is not ok", "", "en"))
     assert u.sentiment == "highly_frustrated"
+
+
+def test_quality_allows_claims_only_for_executed_tools_and_requires_grounding():
+    text = "A refund of 80.00 USD for order ORD-1 has been issued to the original payment method."
+    assert evaluate_reply(text, expected_language="en", clarification=None, executed_tools=set())["outcome"] == "block"
+    ok = evaluate_reply(
+        text,
+        expected_language="en",
+        clarification=None,
+        executed_tools={"create_refund_request"},
+        grounding={"80.00", "ORD-1"},
+    )
+    assert ok["outcome"] == "pass"
+    bad = evaluate_reply(
+        "Your order ORD-999 ships tomorrow.", expected_language="en", clarification=None, grounding={"ORD-1"}
+    )
+    assert bad["outcome"] == "block" and "identifiers_grounded" in bad["failed_checks"]
+    review = evaluate_reply(
+        "Your refund request has been submitted to our team for review.",
+        expected_language="en",
+        clarification=None,
+        grounding=set(),
+    )
+    assert review["outcome"] == "pass"

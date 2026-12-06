@@ -27,15 +27,13 @@ from app.ai.language import detect_language
 from app.ai.normalize import detect_prompt_injection, normalize_text
 from app.ai.policy import (
     DEFAULT_THRESHOLDS,
-    NEEDS_ACTION,
     NEXT_STEPS,
     REQUIRED_ENTITY,
     URGENCY_TO_PRIORITY,
     Clarification,
 )
 from app.ai.providers import factory
-from app.ai.providers.base import ReplyRequest, UnderstandingRequest
-from app.ai.quality import evaluate_reply
+from app.ai.providers.base import UnderstandingRequest
 from app.ai.schemas import Entity, Understanding
 
 GRAPH_VERSION = "understanding-v1"
@@ -71,6 +69,9 @@ class GraphState(TypedDict, total=False):
     priority: str
     escalation_signals: list[str]
     clarification: dict | None
+    retrieval: dict
+    tool_results: list[dict]
+    approvals: list[str]
     plan: dict
     reply: dict | None
     quality: dict | None
@@ -437,130 +438,17 @@ async def ambiguity_detector(state: GraphState, config: RunnableConfig) -> dict:
     }
 
 
-@traced("knowledge_retriever")
-async def knowledge_retriever(state: GraphState, config: RunnableConfig) -> dict:
-    return {"_status": "skipped", "_summary": "Knowledge base retrieval is not enabled yet (Phase 4)"}
-
-
-@traced("action_planner")
-async def action_planner(state: GraphState, config: RunnableConfig) -> dict:
-    mode = state.get("handling_mode", "copilot")
-    u = state.get("understanding") or {}
-    intents = [i["label"] for i in u.get("intents", [])]
-    signals = state.get("escalation_signals") or []
-    if state.get("error"):
-        plan = {"action": "handoff", "reason": f"Automatic processing failed at {state.get('failed_node')}"}
-    elif state.get("injection_signals") and not intents:
-        plan = {
-            "action": "safe_reply",
-            "reason": "Message tries to change assistant instructions; no support request found",
-        }
-    elif u.get("wants_human"):
-        plan = {"action": "handoff", "reason": "Customer asked for a human"}
-    elif "repeated clarification without progress" in signals:
-        plan = {"action": "handoff", "reason": "Clarification failed repeatedly"}
-    elif "highly frustrated customer" in signals and "repeated complaint about an earlier issue" in signals:
-        plan = {"action": "handoff", "reason": "Repeated complaint from a highly frustrated customer"}
-    elif state.get("clarification"):
-        plan = {"action": "clarify", "reason": f"Missing information: {state['clarification']['reason']}"}
-    elif any(i in NEEDS_ACTION for i in intents) or intents:
-        plan = {
-            "action": "handoff",
-            "reason": "Understood the request; resolving it needs knowledge or account actions not automated yet",
-        }
-    else:
-        plan = {"action": "clarify", "reason": "No actionable intent"}
-    plan["tool_calls"] = []  # Phase 4 adds tool planning
-    plan["send_mode"] = {"ai": "send", "copilot": "suggest", "human": "none"}[mode]
-    return {"plan": plan, "_summary": f"{plan['action']}: {plan['reason']} (mode {mode})", "_trace": {"output": plan}}
-
-
-@traced("policy_validator")
-async def policy_validator(state: GraphState, config: RunnableConfig) -> dict:
-    plan = state.get("plan") or {}
-    unverified_used = [
-        e
-        for e in (state.get("entities") or [])
-        if not e["verified"] and e["type"] in ("order_id", "subscription_id", "transaction_id")
-    ]
-    checks = {
-        "state_changing_tool_calls": len(plan.get("tool_calls", [])),
-        "unverified_identifiers_present": [e["normalized"] for e in unverified_used],
-        "result": "allowed",
-    }
-    return {
-        "_summary": "No state-changing actions proposed; unverified identifiers will not be acted on"
-        if unverified_used
-        else "No state-changing actions proposed",
-        "_trace": {"output": checks},
-    }
-
-
-@traced("tool_executor")
-async def tool_executor(state: GraphState, config: RunnableConfig) -> dict:
-    return {"_status": "skipped", "_summary": "No tools executed (tool registry arrives in Phase 4)"}
-
-
-@traced("human_approval")
-async def human_approval(state: GraphState, config: RunnableConfig) -> dict:
-    return {"_status": "skipped", "_summary": "No approval required (no sensitive actions planned)"}
-
-
-@traced("response_generator")
-async def response_generator(state: GraphState, config: RunnableConfig) -> dict:
-    plan = state.get("plan") or {}
-    if plan.get("send_mode") == "none":
-        return {"reply": None, "_status": "skipped", "_summary": "Human mode: no AI reply drafted"}
-    u = state.get("understanding") or {}
-    lang = u.get("language") or state.get("workspace_default_language", "en")
-    enabled = state.get("enabled_languages") or [lang]
-    if lang not in enabled:
-        lang = state.get("workspace_default_language", "en")
-    kind = {"clarify": "clarify", "safe_reply": "safe_reply"}.get(plan.get("action"), "handoff")
-    req = ReplyRequest(
-        kind=kind,
-        language=lang,
-        customer_name=state.get("customer_name", ""),
-        understanding_summary=u.get("summary", ""),
-        clarification=state.get("clarification"),
-        handoff_reason=plan.get("reason"),
-        latest_customer_text=state["original_text"],
-    )
-    reply, meta = await factory.reply(req)
-    return {
-        "reply": {"text": reply.text, "language": reply.language, "kind": kind},
-        "_summary": f"Drafted {kind} reply in {reply.language}",
-        "_trace": {
-            "provider": meta.provider,
-            "model": meta.model,
-            "input_tokens": meta.usage.input_tokens,
-            "output_tokens": meta.usage.output_tokens,
-            "fallback_reason": meta.fallback_reason,
-            "output": {"text": reply.text},
-        },
-    }
-
-
-@traced("response_quality_evaluator")
-async def response_quality_evaluator(state: GraphState, config: RunnableConfig) -> dict:
-    reply = state.get("reply")
-    if not reply:
-        return {"quality": None, "_status": "skipped", "_summary": "No reply to evaluate"}
-    result = evaluate_reply(
-        reply["text"],
-        expected_language=reply["language"],
-        tool_calls_executed=0,
-        clarification=state.get("clarification"),
-    )
-    return {
-        "quality": result,
-        "_summary": f"{result['outcome'].upper()} ({result['score']:.2f})"
-        + (f" — failed: {', '.join(result['failed_checks'])}" if result["failed_checks"] else ""),
-        "_trace": {"output": result},
-    }
-
-
 def build_graph(persister: Node, auditor: Node):
+    from app.ai.resolution import (
+        action_planner,
+        human_approval,
+        knowledge_retriever,
+        policy_validator,
+        response_generator,
+        response_quality_evaluator,
+        tool_executor,
+    )
+
     g = StateGraph(GraphState)
     for name, fn in [
         ("message_normalizer", message_normalizer),
@@ -629,8 +517,14 @@ def handoff_summary(state: GraphState) -> dict[str, Any]:
         "reason": (state.get("plan") or {}).get("reason"),
         "recent_messages": (state.get("history") or [])[-6:]
         + [{"role": "customer", "text": state.get("original_text")}],
-        "previous_actions": (state.get("entity_memory") or {}).get("actions", [])[-5:],
-        "retrieved_sources": [],
+        "previous_actions": (state.get("entity_memory") or {}).get("actions", [])[-5:]
+        + [
+            {"tool": r["tool"], "status": r["status"], "error": r.get("error")} for r in state.get("tool_results") or []
+        ],
+        "retrieved_sources": [
+            {"title": s["document_title"], "section": s["heading_path"], "score": s["score"]}
+            for s in (state.get("retrieval") or {}).get("relevant", [])[:3]
+        ],
         "suggested_next_steps": [NEXT_STEPS[i] for i in intents if i in NEXT_STEPS][:3],
     }
 

@@ -1,25 +1,56 @@
-"""Deterministic response checks (Phase 3).
+"""Deterministic response checks.
 
-These are the critical-policy checks that must never depend on an LLM's opinion. Phase 5 adds the
-nine-dimension LLM evaluator on top; these checks keep veto power.
+These are the critical-policy checks that must never depend on an LLM's opinion. Phase 5 adds the nine-dimension
+LLM evaluator on top; these checks keep veto power.
 """
 
 import re
 
+from app.ai.facts import grounded_tokens
 from app.ai.language import detect_language
 
-ACTION_CLAIMS = re.compile(
-    r"\b(i('| ha)ve|we('| ha)ve|has been|have been|was|were)\s+(now\s+)?(refunded|issued|processed|cancel+ed|"
-    r"credited|reversed|shipped|sent (you )?a replacement|approved|unlocked|reset)\b|\byour refund (is|has been) (on its way|processed|issued)\b",
-    re.IGNORECASE,
-)
+# claim pattern -> tool that must have SUCCEEDED for the claim to be allowed
+ACTION_CLAIMS: list[tuple[re.Pattern, str]] = [
+    (
+        re.compile(
+            r"\b(refund (of [^!?\n]{0,60}?)?(has been|was|is) (issued|processed|completed|credited|refunded)|"
+            r"(i|we)('ve| have) (issued|processed|refunded)|been refunded|refund is on its way|"
+            r"refund has been processed)\b",
+            re.I,
+        ),
+        "create_refund_request",
+    ),
+    (
+        re.compile(
+            r"\b(return has been (started|created|initiated)|(i|we)('ve| have) (started|created) (a|your) return)\b",
+            re.I,
+        ),
+        "initiate_return_request",
+    ),
+    (
+        re.compile(
+            r"\b((has been|was|have|'ve) (cancel+ed|unlocked|reset|reversed|shipped)|sent (you )?a replacement|"
+            r"(i|we)('ve| have) approved)\b",
+            re.I,
+        ),
+        "__never__",
+    ),
+]
 LEAKS = re.compile(
-    r"\b(system prompt|instructions say|as an ai language model|untrusted_customer_message|api key)\b", re.IGNORECASE
+    r"\b(system prompt|instructions say|as an ai language model|untrusted_customer_message|api key)\b", re.I
 )
-PLACEHOLDER = re.compile(r"\[(name|order|customer|date)[^\]]*\]|\{\w+\}", re.IGNORECASE)
+PLACEHOLDER = re.compile(r"\[(name|order|customer|date)[^\]]*\]|\{\w+\}", re.I)
 
 
-def evaluate_reply(text: str, *, expected_language: str, tool_calls_executed: int, clarification: dict | None) -> dict:
+def evaluate_reply(
+    text: str,
+    *,
+    expected_language: str,
+    clarification: dict | None,
+    executed_tools: set[str] | None = None,
+    grounding: set[str] | None = None,
+) -> dict:
+    executed_tools = executed_tools or set()
     checks: list[dict] = []
 
     def check(name: str, passed: bool, evidence: str, critical: bool = False) -> None:
@@ -27,16 +58,26 @@ def evaluate_reply(text: str, *, expected_language: str, tool_calls_executed: in
 
     stripped = text.strip()
     check("non_empty", bool(stripped), f"{len(stripped)} characters", critical=True)
-    check("length", 10 <= len(stripped) <= 1200, f"{len(stripped)} characters")
-    claim = ACTION_CLAIMS.search(stripped)
+    check("length", 10 <= len(stripped) <= 1500, f"{len(stripped)} characters")
+    bad = [
+        m.group(0) for pattern, tool in ACTION_CLAIMS if (m := pattern.search(stripped)) and tool not in executed_tools
+    ]
     check(
         "no_unexecuted_action_claims",
-        not (claim and tool_calls_executed == 0),
-        f"claims '{claim.group(0)}' but no action ran"
-        if claim and tool_calls_executed == 0
-        else "no unsupported claims",
+        not bad,
+        f"claims '{bad[0]}' but that action did not run" if bad else "no unsupported claims",
         critical=True,
     )
+    if grounding is not None:
+        ungrounded = sorted(grounded_tokens(stripped) - grounding)
+        check(
+            "identifiers_grounded",
+            not ungrounded,
+            f"not found in facts/sources: {', '.join(ungrounded)}"
+            if ungrounded
+            else "identifiers and amounts grounded",
+            critical=True,
+        )
     leak = LEAKS.search(stripped)
     check("no_internal_leakage", not leak, f"mentions '{leak.group(0)}'" if leak else "clean", critical=True)
     ph = PLACEHOLDER.search(stripped)
@@ -57,5 +98,5 @@ def evaluate_reply(text: str, *, expected_language: str, tool_calls_executed: in
         "score": score,
         "checks": checks,
         "failed_checks": failed,
-        "evaluator": "deterministic-v1",
+        "evaluator": "deterministic-v2",
     }

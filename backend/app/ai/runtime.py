@@ -149,6 +149,7 @@ async def _load(organization_id: uuid.UUID, conversation_id: uuid.UUID, message_
                 for o in orders
             ],
             "traces": [],
+            "_org_settings": org.settings or {},
         }
         return state, execution.id, conv.customer_id
 
@@ -255,7 +256,12 @@ def make_persister(execution_id: uuid.UUID):
                     sender_type=MessageSender.AI,
                     original_text=reply["text"],
                     language=reply["language"],
-                    ai_annotations={"execution_id": str(execution_id), "kind": reply["kind"]},
+                    ai_annotations={
+                        "execution_id": str(execution_id),
+                        "kind": reply["kind"],
+                        "sources": reply.get("sources", []),
+                        "tools": [{"tool": r["tool"], "status": r["status"]} for r in state.get("tool_results") or []],
+                    },
                     execution_id=execution_id,
                 )
                 db.add(ai_msg)
@@ -330,10 +336,46 @@ def make_persister(execution_id: uuid.UUID):
                     )
                 )
             elif is_ai_mode and send:
-                if ticket is not None and ticket.ai_handling_status == AIHandlingStatus.NOT_HANDLED:
-                    ticket.ai_handling_status = AIHandlingStatus.AI_HANDLING
-                if conv.status in (ConversationStatus.OPEN, ConversationStatus.WAITING_FOR_AGENT):
-                    conv.status = ConversationStatus.WAITING_FOR_CUSTOMER
+                if plan.get("action") == "await_approval":
+                    # The customer now waits on us: keep it in the agents' queue and track it on a ticket.
+                    conv.status = ConversationStatus.WAITING_FOR_AGENT
+                    if ticket is None:
+                        from app.services.tickets import _next_number, apply_sla_targets
+
+                        top = intents[0]["label"] if intents else None
+                        ticket = Ticket(
+                            organization_id=org_id,
+                            number=await _next_number(db, org_id),
+                            customer_id=conv.customer_id,
+                            conversation_id=conv.id,
+                            subject=(u.get("summary") or "Customer request")[:300],
+                            description=state["original_text"],
+                            category=top,
+                            priority=conv.priority,
+                            status=TicketStatus.WAITING_FOR_INTERNAL,
+                            created_at=now,
+                            ai_handling_status=AIHandlingStatus.AI_HANDLING,
+                        )
+                        db.add(ticket)
+                        await db.flush()
+                        await apply_sla_targets(db, ticket)
+                        db.add(
+                            TicketEvent(
+                                organization_id=org_id,
+                                ticket_id=ticket.id,
+                                actor_type="ai",
+                                event_type="created",
+                                to_value=ticket.status.value,
+                                data={"execution_id": str(execution_id)},
+                            )
+                        )
+                        changes.append(f"ticket #{ticket.number} created (awaiting approval)")
+                    changes.append("approval requested")
+                else:
+                    if ticket is not None and ticket.ai_handling_status == AIHandlingStatus.NOT_HANDLED:
+                        ticket.ai_handling_status = AIHandlingStatus.AI_HANDLING
+                    if conv.status in (ConversationStatus.OPEN, ConversationStatus.WAITING_FOR_AGENT):
+                        conv.status = ConversationStatus.WAITING_FOR_CUSTOMER
             await db.commit()
         if sent_message_id:
             await realtime.publish(
@@ -372,11 +414,19 @@ def make_auditor(execution_id: uuid.UUID):
                 if state.get("error")
                 else ExecutionStatus.ESCALATED
                 if plan.get("action") == "handoff"
+                else ExecutionStatus.WAITING_APPROVAL
+                if plan.get("action") == "await_approval"
                 else ExecutionStatus.SUCCEEDED
             )
-            ex.outcome = {"clarify": "clarified", "handoff": "escalated", "safe_reply": "blocked"}.get(
-                plan.get("action"), plan.get("action")
-            )
+            ex.outcome = {
+                "clarify": "clarified",
+                "handoff": "escalated",
+                "safe_reply": "blocked",
+                "answer": "answered",
+                "act": "resolved_with_data",
+                "await_approval": "awaiting_approval",
+                "acknowledge": "acknowledged",
+            }.get(plan.get("action"), plan.get("action"))
             ex.outcome_reason = plan.get("reason")
             ex.error = state.get("error")
             ex.total_input_tokens, ex.total_output_tokens = in_tok, out_tok
@@ -399,6 +449,22 @@ def make_auditor(execution_id: uuid.UUID):
                 "fallback_reason": provider.get("fallback_reason"),
                 "cost_known": cost is not None,
                 "persisted": state.get("persisted"),
+                "retrieval": {
+                    k: (state.get("retrieval") or {}).get(k) for k in ("best_score", "threshold", "no_relevant_results")
+                }
+                | {
+                    "sources": [
+                        {
+                            k: x[k]
+                            for k in ("document_id", "document_title", "heading_path", "score", "semantic", "keyword")
+                        }
+                        for x in (state.get("retrieval") or {}).get("sources", [])
+                    ]
+                },
+                "tool_results": [
+                    {k: r[k] for k in ("tool", "status", "error", "approval_request_id", "tool_call_id")}
+                    for r in state.get("tool_results") or []
+                ],
                 "handoff": handoff_summary(state) if plan.get("action") == "handoff" else None,
             }
             for seq, t in enumerate(traces, start=1):
@@ -478,6 +544,8 @@ async def run_message(
                 "session_factory": get_sessionmaker(),
                 "organization_id": organization_id,
                 "customer_id": customer_id,
+                "execution_id": execution_id,
+                "org_settings": state.pop("_org_settings", {}),
             }
         }
         try:

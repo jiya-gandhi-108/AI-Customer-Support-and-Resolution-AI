@@ -93,18 +93,18 @@ async def test_typo_message_clarifies_then_follow_up_resolves_without_new_inquir
     assert ann["intents"][0]["label"] == "missing_delivery"  # continued, not a new inquiry
     order = next(e for e in ann["entities"] if e["type"] == "order_id")
     assert order["normalized"] == "ORD-20002" and order["verified"] and order["source"] == "pending_question"
-    # Not automatable yet -> safe hand-off with full context and a ticket.
-    assert d["status"] == "escalated" and d["handling_mode"] == "human" and d["ticket_number"]
-    assert len(ai_messages(d)) == 2
+    # Resolved with real order data: the reply states the verified status.
+    reply = ai_messages(d)[-1]
+    assert "ORD-20002" in reply["original_text"] and reply["ai_annotations"]["tools"]
+    assert d["status"] == "waiting_for_customer" and d["handling_mode"] == "ai"
     execs = (await client.get(f"/api/conversations/{conv['id']}/executions", headers=acc.headers)).json()
     detail = (await client.get(f"/api/ai/executions/{execs[0]['id']}", headers=acc.headers)).json()
-    handoff = detail["summary"]["handoff"]
-    assert handoff["intents"][0] == "missing_delivery"
-    assert "clarification" not in handoff["issue"].lower()
-    assert {"type": "order_id", "normalized": "ORD-20002", "verified": True} == {
-        k: handoff["entities"][0][k] for k in ("type", "normalized", "verified")
+    assert detail["summary"]["plan"]["action"] == "act"
+    assert {t["tool"] for t in detail["summary"]["tool_results"]} == {
+        "check_delivery_status",
+        "get_tracking_information",
     }
-    assert handoff["suggested_next_steps"]
+    assert "tool_executor" in [t["node"] for t in detail["traces"]]
 
 
 async def test_never_asks_again_for_information_already_given(client):
@@ -271,7 +271,7 @@ async def test_execution_trace_visibility_by_role(client):
         "sentiment_analyzer",
         "ambiguity_detector",
     ]
-    assert nodes[-1] == "audit_logger" and "tool_executor" not in nodes  # no tools planned -> branch skipped
+    assert nodes[-1] == "audit_logger" and "tool_executor" not in nodes  # account access: hand-off, no tools
     assert full["debug"] and full["traces"][3]["output"] is not None
     limited = (await client.get(f"/api/ai/executions/{execs[0]['id']}", headers=agent.headers)).json()
     assert not limited["debug"] and all(t["output"] is None for t in limited["traces"])

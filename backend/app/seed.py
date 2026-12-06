@@ -19,10 +19,12 @@ from sqlalchemy import delete, func, select
 
 from app.core.security import hash_password
 from app.db.session import dispose_engine, get_sessionmaker
+from app.knowledge.ingest import ingest_document, storage_path
 from app.models import (
     Conversation,
     Customer,
     InternalNote,
+    KnowledgeDocument,
     Message,
     Order,
     Organization,
@@ -38,6 +40,7 @@ from app.models.enums import (
     Channel,
     ConversationStatus,
     CustomerStatus,
+    DocumentType,
     HandlingMode,
     MessageSender,
     OrderStatus,
@@ -299,6 +302,98 @@ AGENT_REPLIES = {
     "ar": "شكراً لتواصلك معنا. أتحقق من ذلك الآن.",
     "hi": "संपर्क करने के लिए धन्यवाद। मैं अभी इसकी जाँच कर रहा हूँ।",
 }
+DEMO_KNOWLEDGE = [
+    (
+        "Returns and Refunds Policy",
+        "returns",
+        DocumentType.MARKDOWN,
+        """# Returns and Refunds Policy
+
+## Return window
+Most items can be returned within 30 days of delivery. Smart home devices (hub, plugs, cameras) can be returned within 14 days.
+Items must be unused and in their original packaging, except when they arrived damaged.
+
+## Damaged or wrong items
+If an item arrives damaged or you received the wrong item, tell us within 30 days of delivery. A photo helps us resolve it faster.
+We will offer a replacement or a full refund, including shipping.
+
+## Lost parcels
+If the carrier reports a parcel as lost, we refund the order in full or send a replacement, whichever you prefer.
+
+## Refund timing
+Refunds go back to the original payment method. Card refunds usually appear within 5-7 business days after approval.
+
+## International returns
+International return shipping is paid by the customer unless the item arrived damaged or was sent in error.
+""",
+    ),
+    (
+        "Shipping and Delivery",
+        "shipping",
+        DocumentType.MARKDOWN,
+        """# Shipping and Delivery
+
+## Processing time
+Orders are packed and handed to the carrier within 1-2 business days.
+
+## Delivery times
+Standard delivery takes 3-6 business days. Furniture ships separately and can take up to 10 business days.
+
+## Delays
+If your order is more than 7 days past its estimated delivery date, contact us and we will investigate with the carrier
+or arrange a refund.
+
+## Carriers
+We ship with UPS, FedEx, DHL and BlueDart depending on your location. Tracking links are emailed when the order ships.
+""",
+    ),
+    (
+        "Store FAQ",
+        "store",
+        DocumentType.FAQ,
+        """Q: Are you open on Sundays for pickups?
+A: Yes. Store pickups are available on Sundays from 10am to 4pm.
+Q: Do you offer gift wrapping?
+A: Yes, gift wrapping is available at checkout for a small fee.
+Q: How do I get a GST or VAT invoice?
+A: Invoices are emailed with every order confirmation. Reply to the confirmation email to request a business invoice with your tax ID.
+Q: Can I change my delivery address after ordering?
+A: Address changes are possible until the order ships. Contact us with your order number as soon as possible.
+""",
+    ),
+    (
+        "Smart Home Troubleshooting",
+        "technical",
+        DocumentType.MARKDOWN,
+        """# Smart Home Troubleshooting
+
+## Hub light blinking red after an update
+A blinking red light means the hub lost its network connection after updating. Unplug the hub for 30 seconds, plug it back in,
+and wait two minutes. If it still blinks red, hold the reset button for 10 seconds and set it up again in the app.
+
+## Camera keeps going offline
+Make sure the camera is within range of your Wi-Fi router and on the 2.4 GHz network. Disable battery saver in the app.
+
+## Smart bulbs not responding
+Turn the light switch off and on five times to put the bulb into pairing mode, then add it again in the app.
+""",
+    ),
+    (
+        "Lumen Care Plans",
+        "subscriptions",
+        DocumentType.MARKDOWN,
+        """# Lumen Care Plans
+
+## Plans
+Lumen Care Basic costs 4.99 per month, Lumen Care Plus 9.99 per month and Smart Home Pro 14.99 per month.
+
+## Cancelling a plan
+You can cancel a care plan at any time. Cancellation takes effect at the end of the current billing period, and no partial refunds
+are given for the remaining days.
+""",
+    ),
+]
+
 FOLLOW_UPS = ["ok thx", "any update?", "yes that one", "same issue again", "I already sent the photos", "ok"]
 
 
@@ -673,9 +768,33 @@ async def seed() -> dict:
                 )
             elif tk.resolution_due_at and tk.resolution_due_at < now:
                 tk.sla_status = "breached"
+        doc_ids = []
+        for title, category, dtype, body in DEMO_KNOWLEDGE:
+            doc = KnowledgeDocument(
+                organization_id=org.id,
+                title=title,
+                category=category,
+                doc_type=dtype,
+                language="en",
+                is_demo=True,
+                uploaded_by_id=owner.id,
+                content_text=body if dtype == DocumentType.FAQ else None,
+                file_name=None if dtype == DocumentType.FAQ else f"{title.lower().replace(' ', '-')}.md",
+            )
+            db.add(doc)
+            await db.flush()
+            if dtype != DocumentType.FAQ:
+                path = storage_path(org.id, doc.id, doc.file_name)
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text(body, encoding="utf-8")
+                doc.storage_path, doc.size_bytes = str(path), len(body.encode())
+            doc_ids.append(doc.id)
         await db.commit()
+        for did in doc_ids:  # index synchronously so the demo is ready immediately
+            await ingest_document(did)
         return {
             "workspace_id": str(org.id),
+            "knowledge_documents": len(doc_ids),
             "customers": len(customers),
             "tickets": ticket_count,
             "conversations": conv_count,
