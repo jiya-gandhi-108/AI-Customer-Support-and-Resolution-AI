@@ -42,7 +42,10 @@ _MANAGER = _AGENT | {
 _ADMIN = ALL_PERMISSIONS - {"workspace:delete", "workspace:billing"}
 
 SYSTEM_ROLE_PERMISSIONS: dict[str, dict] = {
-    RoleName.OWNER.value: {"description": "Full control, including billing and deletion", "permissions": ALL_PERMISSIONS},
+    RoleName.OWNER.value: {
+        "description": "Full control, including billing and deletion",
+        "permissions": ALL_PERMISSIONS,
+    },
     RoleName.ADMIN.value: {"description": "Manage workspace, team, integrations and settings", "permissions": _ADMIN},
     RoleName.SUPPORT_MANAGER.value: {
         "description": "Run the support team: approvals, SLA, automation, knowledge",

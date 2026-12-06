@@ -8,9 +8,9 @@ from collections.abc import Sequence
 
 import pgvector.sqlalchemy
 import sqlalchemy as sa
-from alembic import op
 from sqlalchemy.dialects import postgresql
 
+from alembic import op
 from app.core.permissions import SYSTEM_ROLE_PERMISSIONS
 
 revision: str = '0001'
@@ -798,7 +798,7 @@ def upgrade() -> None:
         """
         CREATE OR REPLACE FUNCTION audit_logs_block_mutation() RETURNS trigger AS $$
         BEGIN
-            RAISE EXCEPTION 'audit_logs is append-only (% rejected)', TG_OP;
+            RAISE EXCEPTION USING MESSAGE = 'audit_logs is append-only: ' || TG_OP || ' rejected';
         END;
         $$ LANGUAGE plpgsql;
         """
