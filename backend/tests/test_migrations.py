@@ -46,8 +46,10 @@ def test_vector_column_and_hnsw_index(migrated_db):
     eng = _engine()
     with eng.connect() as c:
         coltype = c.execute(
-            text("SELECT format_type(atttypid, atttypmod) FROM pg_attribute "
-                 "WHERE attrelid = 'embeddings'::regclass AND attname = 'embedding'")
+            text(
+                "SELECT format_type(atttypid, atttypmod) FROM pg_attribute "
+                "WHERE attrelid = 'embeddings'::regclass AND attname = 'embedding'"
+            )
         ).scalar()
         idx = c.execute(text("SELECT indexdef FROM pg_indexes WHERE indexname = 'ix_embeddings_vector_hnsw'")).scalar()
     eng.dispose()

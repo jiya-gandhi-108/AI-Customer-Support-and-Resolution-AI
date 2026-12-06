@@ -1,0 +1,691 @@
+"""Reproducible demo workspace.
+
+    python -m app.seed            # create (or recreate) the demo workspace
+    python -m app.seed --check    # print counts only
+
+All records are flagged `is_demo=True` and live in a dedicated workspace marked `is_demo`, so they never mix
+with real business data. Content is generated from a fixed random seed; timestamps are anchored to the time the
+seed runs so the demo always looks current.
+"""
+
+import argparse
+import asyncio
+import random
+import uuid
+from datetime import UTC, datetime, timedelta
+from decimal import Decimal
+
+from sqlalchemy import delete, func, select
+
+from app.core.security import hash_password
+from app.db.session import dispose_engine, get_sessionmaker
+from app.models import (
+    Conversation,
+    Customer,
+    InternalNote,
+    Message,
+    Order,
+    Organization,
+    OrganizationMember,
+    Product,
+    Subscription,
+    Ticket,
+    TicketEvent,
+    User,
+)
+from app.models.enums import (
+    AIHandlingStatus,
+    Channel,
+    ConversationStatus,
+    CustomerStatus,
+    HandlingMode,
+    MessageSender,
+    OrderStatus,
+    Priority,
+    RoleName,
+    Sentiment,
+    SubscriptionStatus,
+    TicketStatus,
+)
+from app.services.workspaces import create_workspace
+
+SEED = 20261206
+DEMO_SLUG_PREFIX = "lumen-home-demo"
+DEMO_PASSWORD = "ResolveAI-demo-2026"
+DEMO_USERS = [
+    ("demo@resolveai.dev", "Dana Reyes", RoleName.OWNER),
+    ("manager@resolveai.dev", "Mia Chen", RoleName.SUPPORT_MANAGER),
+    ("arun@resolveai.dev", "Arun Mehta", RoleName.SUPPORT_AGENT),
+    ("sofia@resolveai.dev", "Sofía Martín", RoleName.SUPPORT_AGENT),
+    ("viewer@resolveai.dev", "Victor Hale", RoleName.VIEWER),
+]
+
+FIRST = [
+    "Aarav",
+    "Priya",
+    "Liam",
+    "Olivia",
+    "Mateo",
+    "Lucía",
+    "Noah",
+    "Emma",
+    "Yusuf",
+    "Fatima",
+    "Lukas",
+    "Mia",
+    "Chloé",
+    "Hugo",
+    "João",
+    "Ana",
+    "Rohan",
+    "Isha",
+    "Ethan",
+    "Ava",
+    "Omar",
+    "Layla",
+    "Felix",
+    "Hannah",
+    "Diego",
+    "Valentina",
+    "Arjun",
+    "Sneha",
+    "Lucas",
+    "Sofia",
+    "Karim",
+    "Nadia",
+    "Ben",
+    "Grace",
+    "Pedro",
+    "Beatriz",
+    "Vikram",
+    "Meera",
+    "Leon",
+    "Clara",
+]
+LAST = [
+    "Sharma",
+    "Patel",
+    "Smith",
+    "Johnson",
+    "García",
+    "López",
+    "Brown",
+    "Wilson",
+    "Khan",
+    "Al-Sayed",
+    "Müller",
+    "Schmidt",
+    "Dubois",
+    "Martin",
+    "Silva",
+    "Costa",
+    "Gupta",
+    "Iyer",
+    "Davis",
+    "Taylor",
+    "Haddad",
+    "Nasser",
+    "Weber",
+    "Becker",
+    "Torres",
+    "Ramírez",
+    "Reddy",
+    "Nair",
+    "Oliveira",
+    "Ferreira",
+]
+LANG_BY_FIRST = {
+    "Mateo": "es",
+    "Lucía": "es",
+    "Diego": "es",
+    "Valentina": "es",
+    "Yusuf": "ar",
+    "Fatima": "ar",
+    "Omar": "ar",
+    "Layla": "ar",
+    "Karim": "ar",
+    "Nadia": "ar",
+    "Lukas": "de",
+    "Felix": "de",
+    "Hannah": "de",
+    "Leon": "de",
+    "Chloé": "fr",
+    "Hugo": "fr",
+    "Clara": "fr",
+    "João": "pt",
+    "Ana": "pt",
+    "Pedro": "pt",
+    "Beatriz": "pt",
+    "Lucas": "pt",
+    "Rohan": "hi",
+    "Isha": "hi",
+    "Vikram": "hi",
+    "Meera": "hi",
+    "Arjun": "hi",
+    "Sneha": "hi",
+}
+
+PRODUCTS = [
+    ("LH-LAMP-01", "Arc Floor Lamp", "Lighting", "129.00"),
+    ("LH-LAMP-02", "Halo Desk Lamp", "Lighting", "59.00"),
+    ("LH-BULB-10", "Smart Bulb 4-Pack", "Lighting", "39.99"),
+    ("LH-SOFA-01", "Linen 3-Seat Sofa", "Furniture", "899.00"),
+    ("LH-CHAIR-02", "Oak Dining Chair", "Furniture", "149.00"),
+    ("LH-TBL-03", "Walnut Coffee Table", "Furniture", "349.00"),
+    ("LH-RUG-01", "Wool Area Rug 5x8", "Textiles", "229.00"),
+    ("LH-THRW-02", "Cotton Throw Blanket", "Textiles", "45.00"),
+    ("LH-PILL-03", "Linen Cushion Cover", "Textiles", "24.00"),
+    ("LH-MUG-01", "Stoneware Mug Set", "Kitchen", "36.00"),
+    ("LH-PAN-02", "Cast Iron Skillet", "Kitchen", "54.00"),
+    ("LH-KNF-03", "Chef Knife 8in", "Kitchen", "79.00"),
+    ("LH-DIFF-01", "Aroma Diffuser", "Wellness", "49.00"),
+    ("LH-CNDL-02", "Soy Candle Trio", "Wellness", "32.00"),
+    ("LH-SHLF-01", "Floating Shelf Set", "Storage", "68.00"),
+    ("LH-BSKT-02", "Seagrass Basket", "Storage", "29.00"),
+    ("LH-HUB-01", "Lumen Smart Hub", "Smart Home", "99.00"),
+    ("LH-PLUG-02", "Smart Plug Duo", "Smart Home", "34.00"),
+    ("LH-CAM-03", "Indoor Camera", "Smart Home", "79.00"),
+    ("LH-MIRR-01", "Round Wall Mirror", "Decor", "119.00"),
+]
+PLANS = [("Lumen Care Basic", "4.99"), ("Lumen Care Plus", "9.99"), ("Smart Home Pro", "14.99")]
+
+# (category, priority, subject, opening customer message, language)
+SCENARIOS = [
+    (
+        "missing_delivery",
+        Priority.HIGH,
+        "Order not received",
+        "i havnt recived my order {order} its been 2 weeks",
+        "en",
+    ),
+    ("refund", Priority.NORMAL, "Refund status", "whr is my refnd?? returned the lamp last week", "en"),
+    (
+        "damaged_product",
+        Priority.HIGH,
+        "Item arrived damaged",
+        "item is damagd, the mirror came cracked. order {order}",
+        "en",
+    ),
+    ("account_access", Priority.HIGH, "Account blocked", "my accnt is blokd cant login since morning", "en"),
+    (
+        "technical_issue",
+        Priority.NORMAL,
+        "Smart hub stopped working",
+        "its not workng after updte. hub light just blinks red",
+        "en",
+    ),
+    ("duplicate_payment", Priority.CRITICAL, "Charged twice", "you chrgd me twise for {order}!!! fix this now", "en"),
+    ("complaint", Priority.HIGH, "Repeated issue", "i already told u this yesterday, nobody is helping me", "en"),
+    (
+        "delayed_delivery",
+        Priority.NORMAL,
+        "Delivery delayed",
+        "Hi, my order {order} was supposed to arrive Monday. Any update?",
+        "en",
+    ),
+    ("return", Priority.LOW, "Return request", "Can I return the rug? It doesn't match the room. Order {order}", "en"),
+    ("exchange", Priority.NORMAL, "Exchange size", "want to exchnge the cushion covers for the bigger size pls", "en"),
+    (
+        "subscription_cancellation",
+        Priority.NORMAL,
+        "Cancel subscription",
+        "pls cancel my care plan, dont need it anymore",
+        "en",
+    ),
+    ("product_inquiry", Priority.LOW, "Product question", "does the arc lamp work with 3 way bulbs?", "en"),
+    (
+        "incorrect_product",
+        Priority.NORMAL,
+        "Wrong item received",
+        "got the walnut table but i orderd oak. {order}",
+        "en",
+    ),
+    ("billing", Priority.NORMAL, "Invoice request", "need a GST invoice for order {order} for my company", "en"),
+    (
+        "missing_delivery",
+        Priority.HIGH,
+        "Pedido no recibido",
+        "Hola, no he recibido mi pedido {order}. ¿Dónde está?",
+        "es",
+    ),
+    (
+        "refund",
+        Priority.NORMAL,
+        "Remboursement",
+        "Bonjour, je n'ai toujours pas reçu mon remboursement pour {order}.",
+        "fr",
+    ),
+    (
+        "damaged_product",
+        Priority.HIGH,
+        "Beschädigte Lieferung",
+        "Die Lampe kam kaputt an. Bestellung {order}. Was nun?",
+        "de",
+    ),
+    ("delayed_delivery", Priority.NORMAL, "Entrega atrasada", "Meu pedido {order} está atrasado, quando chega?", "pt"),
+    ("refund", Priority.NORMAL, "استرداد المبلغ", "لم أستلم المبلغ المسترد للطلب {order} حتى الآن", "ar"),
+    ("missing_delivery", Priority.HIGH, "ऑर्डर नहीं मिला", "मेरा ऑर्डर {order} अभी तक नहीं आया है", "hi"),
+    (
+        "refund",
+        Priority.NORMAL,
+        "Refund kab milega",
+        "bhai mera refund kab aayega? order {order} return kar diya tha",
+        "hi",
+    ),
+    (
+        "technical_issue",
+        Priority.NORMAL,
+        "Camera offline",
+        "camera keeps going offline every few hours, tried restarting",
+        "en",
+    ),
+    ("payment_issue", Priority.HIGH, "Payment failed", "payment failed but money got deducted from my bank", "en"),
+    (
+        "login_issue",
+        Priority.NORMAL,
+        "Password reset email",
+        "not getting the password reset email, checked spam too",
+        "en",
+    ),
+    ("feature_request", Priority.LOW, "Feature idea", "would love if the hub app had a vacation mode", "en"),
+    ("general_inquiry", Priority.LOW, "Store hours", "r u open on sunday for pickups?", "en"),
+]
+AGENT_REPLIES = {
+    "en": "Thanks for reaching out — I'm looking into this for you now.",
+    "es": "Gracias por escribirnos. Estoy revisando su pedido ahora mismo.",
+    "fr": "Merci pour votre message. Je vérifie cela tout de suite.",
+    "de": "Vielen Dank für Ihre Nachricht. Ich prüfe das sofort.",
+    "pt": "Obrigado pelo contato. Estou verificando agora mesmo.",
+    "ar": "شكراً لتواصلك معنا. أتحقق من ذلك الآن.",
+    "hi": "संपर्क करने के लिए धन्यवाद। मैं अभी इसकी जाँच कर रहा हूँ।",
+}
+FOLLOW_UPS = ["ok thx", "any update?", "yes that one", "same issue again", "I already sent the photos", "ok"]
+
+
+async def _clear_existing(db) -> None:
+    orgs = (
+        await db.scalars(
+            select(Organization).where(Organization.slug.like(f"{DEMO_SLUG_PREFIX}%"), Organization.is_demo.is_(True))
+        )
+    ).all()
+    for org in orgs:
+        # Audit rows are append-only by design; demo workspaces are replaced by creating a fresh one.
+        org.slug = f"archived-{org.slug}-{uuid.uuid4().hex[:6]}"
+        await db.execute(delete(OrganizationMember).where(OrganizationMember.organization_id == org.id))
+
+
+async def seed() -> dict:
+    rng = random.Random(SEED)
+    now = datetime.now(UTC).replace(microsecond=0)
+    async with get_sessionmaker()() as db:
+        await _clear_existing(db)
+        users: dict[str, User] = {}
+        for email, name, _ in DEMO_USERS:
+            u = await db.scalar(select(User).where(User.email == email))
+            if u is None:
+                u = User(email=email, full_name=name, password_hash=hash_password(DEMO_PASSWORD))
+                db.add(u)
+                await db.flush()
+            users[email] = u
+        owner = users[DEMO_USERS[0][0]]
+        org = await create_workspace(db, name="Lumen Home (Demo)", owner=owner, is_demo=True, timezone="Asia/Kolkata")
+        org.default_handling_mode = "copilot"
+        for email, _, role in DEMO_USERS[1:]:
+            db.add(OrganizationMember(organization_id=org.id, user_id=users[email].id, role=role))
+        agents = [users[e].id for e, _, r in DEMO_USERS if r in (RoleName.SUPPORT_AGENT, RoleName.SUPPORT_MANAGER)]
+
+        products = []
+        for sku, name, cat, price in PRODUCTS:
+            p = Product(
+                organization_id=org.id,
+                sku=sku,
+                name=name,
+                category=cat,
+                price=Decimal(price),
+                is_demo=True,
+                return_window_days=30 if cat != "Smart Home" else 14,
+            )
+            db.add(p)
+            products.append(p)
+
+        customers = []
+        for i in range(42):
+            first, last = FIRST[i % len(FIRST)], LAST[(i * 7) % len(LAST)]
+            registered = now - timedelta(days=rng.randint(30, 900))
+            c = Customer(
+                organization_id=org.id,
+                is_demo=True,
+                external_id=f"CUST-{5000 + i}",
+                name=f"{first} {last}",
+                email=f"{first.lower()}.{last.lower().replace('-', '')}{i}@example.com".encode(
+                    "ascii", "ignore"
+                ).decode(),
+                phone=f"+1-555-{rng.randint(100, 999)}-{rng.randint(1000, 9999)}",
+                status=CustomerStatus.VIP if i % 11 == 0 else CustomerStatus.ACTIVE,
+                tags=(["vip"] if i % 11 == 0 else []) + (["wholesale"] if i % 13 == 5 else []),
+                preferred_language=LANG_BY_FIRST.get(first, "en"),
+                registered_at=registered,
+            )
+            db.add(c)
+            customers.append(c)
+        await db.flush()
+
+        orders_by_customer: dict[uuid.UUID, list[Order]] = {}
+        n = 10480
+        for c in customers:
+            for _ in range(rng.randint(1, 4)):
+                n += 1
+                items = rng.sample(products, rng.randint(1, 3))
+                lines = [
+                    {
+                        "product_id": str(p.id),
+                        "sku": p.sku,
+                        "name": p.name,
+                        "quantity": rng.randint(1, 2),
+                        "unit_price": str(p.price),
+                    }
+                    for p in items
+                ]
+                total = sum(Decimal(li["unit_price"]) * li["quantity"] for li in lines)
+                placed = now - timedelta(days=rng.randint(1, 120), hours=rng.randint(0, 23))
+                status = rng.choices(
+                    [
+                        OrderStatus.DELIVERED,
+                        OrderStatus.IN_TRANSIT,
+                        OrderStatus.SHIPPED,
+                        OrderStatus.DELAYED,
+                        OrderStatus.PROCESSING,
+                        OrderStatus.REFUNDED,
+                        OrderStatus.LOST,
+                    ],
+                    weights=[55, 12, 8, 8, 7, 7, 3],
+                )[0]
+                shipped = placed + timedelta(days=1) if status != OrderStatus.PROCESSING else None
+                o = Order(
+                    organization_id=org.id,
+                    is_demo=True,
+                    customer_id=c.id,
+                    order_number=f"ORD-{n}",
+                    status=status,
+                    total_amount=total,
+                    line_items=lines,
+                    placed_at=placed,
+                    shipped_at=shipped,
+                    carrier=rng.choice(["UPS", "FedEx", "DHL", "BlueDart"]) if shipped else None,
+                    tracking_number=f"TRK{rng.randint(10**9, 10**10 - 1)}" if shipped else None,
+                    estimated_delivery_at=placed + timedelta(days=6),
+                    delivered_at=placed + timedelta(days=rng.randint(3, 7))
+                    if status == OrderStatus.DELIVERED
+                    else None,
+                    refunded_amount=total if status == OrderStatus.REFUNDED else Decimal("0"),
+                    payment_transaction_ids=[f"txn_{uuid.UUID(int=rng.getrandbits(128)).hex[:16]}"],
+                    shipping_address={
+                        "city": rng.choice(["Austin", "Pune", "Madrid", "Lyon", "Berlin", "Porto", "Dubai"])
+                    },
+                )
+                db.add(o)
+                orders_by_customer.setdefault(c.id, []).append(o)
+            if rng.random() < 0.4:
+                plan, amount = rng.choice(PLANS)
+                started = now - timedelta(days=rng.randint(20, 400))
+                cancelled = rng.random() < 0.25
+                db.add(
+                    Subscription(
+                        organization_id=org.id,
+                        is_demo=True,
+                        customer_id=c.id,
+                        subscription_number=f"SUB-{c.external_id[5:]}",
+                        plan_name=plan,
+                        amount=Decimal(amount),
+                        started_at=started,
+                        status=SubscriptionStatus.CANCELLED if cancelled else SubscriptionStatus.ACTIVE,
+                        cancelled_at=started + timedelta(days=rng.randint(10, 60)) if cancelled else None,
+                        current_period_end=now + timedelta(days=rng.randint(1, 30)),
+                    )
+                )
+        await db.flush()
+
+        ticket_no = 1000
+        conv_count = ticket_count = 0
+        statuses_closed = [TicketStatus.RESOLVED, TicketStatus.CLOSED]
+        for i in range(76):
+            cat, prio, subject, opener, lang = SCENARIOS[i % len(SCENARIOS)]
+            pool = [c for c in customers if (c.preferred_language or "en") == lang] or customers
+            cust = pool[i % len(pool)]
+            order = rng.choice(orders_by_customer[cust.id])
+            created = now - timedelta(days=rng.randint(0, 45), hours=rng.randint(0, 23), minutes=rng.randint(0, 59))
+            text = opener.format(order=order.order_number)
+            has_conv = i < 40
+            conv = None
+            if has_conv:
+                mode = [HandlingMode.AI, HandlingMode.COPILOT, HandlingMode.HUMAN][i % 3]
+                cstatus = rng.choices(
+                    [
+                        ConversationStatus.OPEN,
+                        ConversationStatus.WAITING_FOR_AGENT,
+                        ConversationStatus.WAITING_FOR_CUSTOMER,
+                        ConversationStatus.ESCALATED,
+                        ConversationStatus.RESOLVED,
+                        ConversationStatus.ARCHIVED,
+                    ],
+                    weights=[10, 20, 20, 12, 30, 8],
+                )[0]
+                sentiment = (
+                    Sentiment.HIGHLY_FRUSTRATED
+                    if cat in ("complaint", "duplicate_payment")
+                    else rng.choice([Sentiment.NEUTRAL, Sentiment.NEGATIVE, Sentiment.NEUTRAL, Sentiment.POSITIVE])
+                )
+                conv = Conversation(
+                    organization_id=org.id,
+                    is_demo=True,
+                    customer_id=cust.id,
+                    channel=rng.choice([Channel.WIDGET, Channel.WIDGET, Channel.EMAIL]),
+                    status=cstatus,
+                    handling_mode=mode,
+                    priority=prio,
+                    sentiment=sentiment,
+                    category=cat,
+                    subject=subject,
+                    language=lang,
+                    created_at=created,
+                    assigned_agent_id=None
+                    if cstatus == ConversationStatus.WAITING_FOR_AGENT and i % 2
+                    else rng.choice(agents),
+                    escalation_reason="Customer requested a human after repeated issue"
+                    if cstatus == ConversationStatus.ESCALATED
+                    else None,
+                )
+                db.add(conv)
+                await db.flush()
+                t = created
+                thread = [(MessageSender.CUSTOMER, text, None)]
+                responder = MessageSender.AI if mode == HandlingMode.AI else MessageSender.AGENT
+                thread.append(
+                    (
+                        responder,
+                        AGENT_REPLIES[lang],
+                        None if responder == MessageSender.AI else conv.assigned_agent_id or agents[0],
+                    )
+                )
+                if rng.random() < 0.6:
+                    thread.append((MessageSender.CUSTOMER, rng.choice(FOLLOW_UPS), None))
+                if cstatus == ConversationStatus.RESOLVED:
+                    thread.append(
+                        (
+                            responder,
+                            AGENT_REPLIES[lang]
+                            if lang != "en"
+                            else "This is now sorted. Anything else I can help with?",
+                            None if responder == MessageSender.AI else conv.assigned_agent_id or agents[0],
+                        )
+                    )
+                for sender, body, uid in thread:
+                    t += timedelta(minutes=rng.randint(2, 40))
+                    db.add(
+                        Message(
+                            organization_id=org.id,
+                            conversation_id=conv.id,
+                            sender_type=sender,
+                            sender_user_id=uid,
+                            original_text=body,
+                            language=lang,
+                            created_at=t,
+                            is_mixed_language=(lang == "hi" and body.isascii()),
+                            ai_annotations={"seeded_demo": True} if sender == MessageSender.AI else None,
+                        )
+                    )
+                    if sender != MessageSender.CUSTOMER and conv.first_response_at is None:
+                        conv.first_response_at = t
+                conv.last_message_at = t
+                conv.unread_count = (
+                    1 if thread[-1][0] == MessageSender.CUSTOMER and cstatus != ConversationStatus.RESOLVED else 0
+                )
+                conv.resolved_at = t if cstatus in (ConversationStatus.RESOLVED, ConversationStatus.ARCHIVED) else None
+                conv.csat_score = rng.choice([3, 4, 5, 5, 4]) if conv.resolved_at else None
+                conv_count += 1
+
+            if i < 72:  # tickets
+                ticket_no += 1
+                tstatus = (
+                    TicketStatus.ESCALATED
+                    if conv and conv.status == ConversationStatus.ESCALATED
+                    else TicketStatus.RESOLVED
+                    if conv and conv.status in (ConversationStatus.RESOLVED, ConversationStatus.ARCHIVED)
+                    else rng.choice(
+                        [
+                            TicketStatus.NEW,
+                            TicketStatus.OPEN,
+                            TicketStatus.IN_PROGRESS,
+                            TicketStatus.WAITING_FOR_CUSTOMER,
+                            TicketStatus.WAITING_FOR_INTERNAL,
+                            TicketStatus.RESOLVED,
+                            TicketStatus.CLOSED,
+                        ]
+                    )
+                )
+                assignee = (
+                    None if tstatus == TicketStatus.NEW else (conv.assigned_agent_id if conv else rng.choice(agents))
+                )
+                resolved = created + timedelta(hours=rng.randint(1, 72)) if tstatus in statuses_closed else None
+                ai_status = (
+                    AIHandlingStatus.AI_RESOLVED
+                    if conv and conv.handling_mode == HandlingMode.AI and tstatus in statuses_closed
+                    else AIHandlingStatus.ESCALATED
+                    if tstatus == TicketStatus.ESCALATED
+                    else AIHandlingStatus.AI_HANDLING
+                    if conv and conv.handling_mode == HandlingMode.AI
+                    else AIHandlingStatus.NOT_HANDLED
+                )
+                tk = Ticket(
+                    organization_id=org.id,
+                    is_demo=True,
+                    number=ticket_no,
+                    customer_id=cust.id,
+                    conversation_id=conv.id if conv else None,
+                    subject=subject,
+                    description=text,
+                    category=cat,
+                    priority=prio,
+                    status=tstatus,
+                    assigned_agent_id=assignee,
+                    ai_handling_status=ai_status,
+                    tags=[lang] if lang != "en" else [],
+                    created_at=created,
+                    resolved_at=resolved,
+                    closed_at=resolved if tstatus == TicketStatus.CLOSED else None,
+                    first_response_at=conv.first_response_at
+                    if conv
+                    else created + timedelta(minutes=rng.randint(5, 300)),
+                )
+                db.add(tk)
+                await db.flush()
+                db.add(
+                    TicketEvent(
+                        organization_id=org.id,
+                        ticket_id=tk.id,
+                        actor_type="system",
+                        event_type="created",
+                        to_value=TicketStatus.NEW.value,
+                        created_at=created,
+                        data={"seeded_demo": True},
+                    )
+                )
+                if tstatus != TicketStatus.NEW:
+                    db.add(
+                        TicketEvent(
+                            organization_id=org.id,
+                            ticket_id=tk.id,
+                            actor_type="system",
+                            event_type="status_changed",
+                            from_value=TicketStatus.NEW.value,
+                            to_value=tstatus.value,
+                            created_at=resolved or created + timedelta(minutes=30),
+                            data={"seeded_demo": True},
+                        )
+                    )
+                if i % 9 == 0:
+                    db.add(
+                        InternalNote(
+                            organization_id=org.id,
+                            ticket_id=tk.id,
+                            author_user_id=agents[0],
+                            body="Checked carrier portal — package shows exception scan.",
+                            created_at=created + timedelta(hours=1),
+                        )
+                    )
+                ticket_count += 1
+            cust.last_interaction_at = max(cust.last_interaction_at or created, created)
+
+        # Apply default-policy SLA due dates from each ticket's creation time.
+        from app.services.tickets import apply_sla_targets
+
+        for tk in (await db.scalars(select(Ticket).where(Ticket.organization_id == org.id))).all():
+            await apply_sla_targets(db, tk)
+            if tk.status in statuses_closed:
+                tk.sla_status = (
+                    "met"
+                    if tk.resolved_at and tk.resolution_due_at and tk.resolved_at <= tk.resolution_due_at
+                    else "breached"
+                )
+            elif tk.resolution_due_at and tk.resolution_due_at < now:
+                tk.sla_status = "breached"
+        await db.commit()
+        return {
+            "workspace_id": str(org.id),
+            "customers": len(customers),
+            "tickets": ticket_count,
+            "conversations": conv_count,
+            "login": DEMO_USERS[0][0],
+            "password": DEMO_PASSWORD,
+        }
+
+
+async def counts() -> dict:
+    async with get_sessionmaker()() as db:
+        org = await db.scalar(select(Organization).where(Organization.slug.like(f"{DEMO_SLUG_PREFIX}%")))
+        if not org:
+            return {"demo": "not seeded"}
+        out = {}
+        for model in (Customer, Order, Product, Subscription, Ticket, Conversation, Message):
+            out[model.__tablename__] = await db.scalar(
+                select(func.count()).select_from(model).where(model.organization_id == org.id)
+            )
+        return out
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--check", action="store_true")
+    args = parser.parse_args()
+
+    async def run():
+        try:
+            print(await (counts() if args.check else seed()))
+        finally:
+            await dispose_engine()
+
+    asyncio.run(run())
+
+
+if __name__ == "__main__":
+    main()

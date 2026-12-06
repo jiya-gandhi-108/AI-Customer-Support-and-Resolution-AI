@@ -29,6 +29,8 @@ class Settings(BaseSettings):
     refresh_token_ttl_days: int = 14
     # Fernet key (urlsafe base64, 32 bytes) used to encrypt integration credentials at rest.
     encryption_key: SecretStr | None = None
+    # Public URL of the web app (used in invitation links).
+    app_base_url: str = "http://localhost:3000"
     cors_origins: Annotated[list[str], NoDecode] = Field(default_factory=lambda: ["http://localhost:3000"])
 
     # AI provider — Google Gemini is the primary provider; the runtime talks to a provider interface.

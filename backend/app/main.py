@@ -4,12 +4,15 @@ from contextlib import asynccontextmanager
 
 import structlog
 from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
+from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.api.router import api_router
 from app.core.config import get_settings
 from app.core.logging import configure_logging, get_logger
+from app.core.ratelimit import close_redis
 from app.db.session import dispose_engine
 
 log = get_logger("app")
@@ -22,6 +25,7 @@ async def lifespan(_: FastAPI):
     log.info("startup", environment=s.environment, llm_provider=s.llm_provider)
     yield
     await dispose_engine()
+    await close_redis()
     log.info("shutdown")
 
 
@@ -65,6 +69,26 @@ def create_app() -> FastAPI:
             duration_ms=round((time.perf_counter() - start) * 1000, 1),
         )
         return response
+
+    @app.exception_handler(StarletteHTTPException)
+    async def http_error(request: Request, exc: StarletteHTTPException):
+        detail = exc.detail
+        if isinstance(detail, dict) and "code" in detail:
+            body = {"error": detail}
+        else:
+            body = {"error": {"code": f"http_{exc.status_code}", "message": str(detail)}}
+        return JSONResponse(body, status_code=exc.status_code, headers=getattr(exc, "headers", None))
+
+    @app.exception_handler(RequestValidationError)
+    async def validation_error(request: Request, exc: RequestValidationError):
+        fields = [
+            {"field": ".".join(str(p) for p in e["loc"] if p not in ("body", "query", "path")), "message": e["msg"]}
+            for e in exc.errors()
+        ]
+        message = fields[0]["message"] if fields else "Invalid request"
+        return JSONResponse(
+            {"error": {"code": "validation_error", "message": message, "fields": fields}}, status_code=422
+        )
 
     app.include_router(api_router, prefix="/api")
     return app

@@ -10,15 +10,43 @@ from app.db.base import Base
 from app.models.enums import RoleName
 
 EXPECTED_TABLES = {
-    "users", "organizations", "organization_members", "roles", "customers", "conversations", "messages",
-    "tickets", "ticket_events", "internal_notes", "orders", "products", "subscriptions",
-    "knowledge_documents", "document_chunks", "embeddings", "agent_executions", "agent_traces", "tool_calls",
-    "approval_requests", "automation_rules", "automation_executions", "integrations", "notifications",
-    "audit_logs", "evaluation_runs", "response_quality_scores", "supported_languages", "sla_policies",
-    "sla_events", "widget_configurations", "widget_sessions", "knowledge_gap_records",
+    "users",
+    "organizations",
+    "organization_members",
+    "roles",
+    "customers",
+    "conversations",
+    "messages",
+    "tickets",
+    "ticket_events",
+    "internal_notes",
+    "orders",
+    "products",
+    "subscriptions",
+    "knowledge_documents",
+    "document_chunks",
+    "embeddings",
+    "agent_executions",
+    "agent_traces",
+    "tool_calls",
+    "approval_requests",
+    "automation_rules",
+    "automation_executions",
+    "integrations",
+    "notifications",
+    "audit_logs",
+    "evaluation_runs",
+    "response_quality_scores",
+    "supported_languages",
+    "sla_policies",
+    "sla_events",
+    "widget_configurations",
+    "widget_sessions",
+    "knowledge_gap_records",
+    "user_sessions",  # Phase 2: refresh-token sessions
 }
 # Tables that are global or whose organization link is intentionally optional.
-NON_TENANT_TABLES = {"users", "organizations"}
+NON_TENANT_TABLES = {"users", "organizations", "user_sessions"}
 OPTIONAL_TENANT_TABLES = {"roles", "audit_logs"}  # system roles / platform-level audit events
 
 
