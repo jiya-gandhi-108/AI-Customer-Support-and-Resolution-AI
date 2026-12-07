@@ -6,6 +6,7 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useState } from "react";
 import { PRIORITIES, PriorityBadge, TICKET_STATUSES, TicketStatusBadge } from "@/components/support/badges";
+import { TicketSLACard } from "@/components/sla/ticket-sla-card";
 import { Avatar } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -219,14 +220,14 @@ export function TicketDetail() {
                 )}
               </div>
               <dl className="grid grid-cols-2 gap-y-2 border-t border-border pt-4 text-sm">
-                <dt className="text-muted-foreground">Resolution due</dt><dd>{dateTime(t.resolution_due_at)}</dd>
-                <dt className="text-muted-foreground">SLA</dt><dd>{humanize(t.sla_status)}</dd>
                 <dt className="text-muted-foreground">First response</dt><dd>{dateTime(t.first_response_at)}</dd>
                 <dt className="text-muted-foreground">AI handling</dt><dd>{humanize(t.ai_handling_status)}</dd>
                 <dt className="text-muted-foreground">Reopened</dt><dd>{t.reopened_count}×</dd>
               </dl>
             </CardContent>
           </Card>
+
+          <TicketSLACard ticketId={t.id} />
 
           {t.customer && (
             <Card>

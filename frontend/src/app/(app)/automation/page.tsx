@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
-import { ModulePage } from "@/components/layout/module-page";
+import { AutomationView } from "@/components/automation/automation-view";
 
 export const metadata: Metadata = { title: "Automation Rules" };
 
 export default function Page() {
-  return <ModulePage href="/automation" />;
+  return <AutomationView />;
 }

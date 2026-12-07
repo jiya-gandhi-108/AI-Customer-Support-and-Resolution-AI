@@ -191,6 +191,19 @@ customer message ─▶ (after commit) ─▶ run_message  [Redis lock per conve
   the conversation's language, then the customer's preferred language, then the workspace default. Internal
   summaries are written in the workspace language. Agents can translate a message on demand (model only; stored
   beside the untouched original). Admins can add languages beyond the initial seven.
+* **SLA engine (Phase 7).** `app/sla/calendar.py` does business-time maths (working hours per weekday, policy time
+  zone, holidays, or 24/7). Due dates come from the matching policy (category-specific, else default). Waiting on
+  the customer pauses the resolution clock; a customer reply resumes it and pushes the deadline by the paused
+  working time. `app/sla/engine.py` scores breach risk as a sum of named factors (time used, priority, unassigned,
+  agent load vs capacity, queue length, historical median for the category when n ≥ 5, reopens, upset customer,
+  escalation), every factor shown with its weight. No ML model and no accuracy claims. A sweep (in-process loop in
+  inline mode, Celery beat otherwise; every 60 s) persists status/risk, records SLA events, notifies assignees and
+  managers on transitions only, applies the policy's escalation rules, and fires `sla.*` automation triggers.
+* **Automation (Phase 7).** `app/automation/schema.py` is the whole rule language: 7 triggers, 17 whitelisted fields
+  with typed operators, 11 action types and a fixed set of `{{placeholders}}`; anything else is rejected at
+  validation. `app/automation/engine.py` evaluates rules in order inside savepoints (a failing rule is recorded,
+  never breaks the request), records every run with condition-by-condition explanations, and doesn't let actions
+  re-trigger rules. Customer follow-ups pass the same critical policy checks as AI replies.
 * **Grounding.** Every identifier and amount in a reply must appear in tool facts or retrieved sources, action
   claims need a succeeded tool call, and only sources the reply actually draws on are cited.
   `pending_question` holds the one outstanding clarification, with candidates and an attempt count.
@@ -227,7 +240,8 @@ are recorded per node in `agent_traces`.
 | 4 | RAG, knowledge base, tool registry, mock commerce adapter | ✅ |
 | 5 | Approvals queue, Copilot, response quality scoring | ✅ |
 | 6 | Multilingual support, knowledge-gap detection | ✅ |
-| 7 | SLA prediction, automation | ⏳ |
+| 7 | SLA prediction, automation | ✅ |
+| 8 | Chat widget, integrations | ⏳ |
 | 5 | Approvals, Copilot, response quality scoring | |
 | 6 | Multilingual, knowledge-gap detection | |
 | 7 | SLA engine, automation rules | |

@@ -106,7 +106,10 @@ async def after_approved(
             select(Ticket).where(Ticket.conversation_id == conv.id, Ticket.merged_into_id.is_(None))
         )
         if ticket and ticket.status == TicketStatus.WAITING_FOR_INTERNAL:
+            from app.sla.engine import on_status_change
+
             ticket.status = TicketStatus.WAITING_FOR_CUSTOMER
+            await on_status_change(db, ticket, TicketStatus.WAITING_FOR_INTERNAL, TicketStatus.WAITING_FOR_CUSTOMER)
         await realtime.publish(
             org.id,
             "message.created",

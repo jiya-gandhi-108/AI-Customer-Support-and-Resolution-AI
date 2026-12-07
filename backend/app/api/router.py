@@ -3,13 +3,16 @@ from fastapi import APIRouter
 from app.api.routes import (
     ai,
     auth,
+    automation,
     conversations,
     customers,
     gaps,
     health,
     knowledge,
+    notifications,
     quality,
     search,
+    sla,
     stream,
     tickets,
     tools,
@@ -30,3 +33,6 @@ api_router.include_router(gaps.router)
 api_router.include_router(knowledge.router)
 api_router.include_router(tools.router)
 api_router.include_router(quality.router)
+api_router.include_router(sla.router)
+api_router.include_router(automation.router)
+api_router.include_router(notifications.router)

@@ -16,8 +16,9 @@ celery_app.conf.update(
     worker_prefetch_multiplier=1,
     timezone="UTC",
     enable_utc=True,
-    # Periodic jobs are registered as their phases land (SLA sweep: Phase 7, gap aggregation: Phase 6).
-    beat_schedule={},
+    beat_schedule={
+        "sla-sweep": {"task": "sla.sweep_all", "schedule": float(settings.sla_sweep_interval_seconds or 60)}
+    },
 )
 
 
@@ -69,3 +70,21 @@ def ingest_document_task(document_id: str):
             await close_redis()
 
     asyncio.run(_run())
+
+
+@celery_app.task(name="sla.sweep_all")
+def sla_sweep_all():
+    import asyncio
+
+    from app.core.ratelimit import close_redis
+    from app.db.session import dispose_engine
+    from app.sla.sweeper import sweep_all
+
+    async def _run():
+        try:
+            return await sweep_all()
+        finally:
+            await dispose_engine()
+            await close_redis()
+
+    return asyncio.run(_run())

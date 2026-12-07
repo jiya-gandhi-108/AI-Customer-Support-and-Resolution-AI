@@ -23,7 +23,16 @@ async def lifespan(_: FastAPI):
     s = get_settings()
     configure_logging(s.log_level, s.log_json)
     log.info("startup", environment=s.environment, llm_provider=s.llm_provider)
+    sweeper = None
+    if s.ai_execution_mode == "inline" and s.sla_sweep_interval_seconds > 0:
+        import asyncio
+
+        from app.sla.sweeper import loop
+
+        sweeper = asyncio.create_task(loop(s.sla_sweep_interval_seconds))
     yield
+    if sweeper:
+        sweeper.cancel()
     from app.services.ai_dispatch import drain
 
     await drain(max_wait=20)

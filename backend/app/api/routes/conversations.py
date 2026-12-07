@@ -443,6 +443,11 @@ async def simulate_customer_message(
     await realtime.publish(
         ctx.organization_id, "message.created", {"conversation_id": str(c.id), "message": out.model_dump(mode="json")}
     )
+    from app.automation.engine import dispatch
+    from app.sla.engine import customer_replied
+
+    await customer_replied(db, ctx.organization_id, c.id)
+    await dispatch(db, ctx.organization_id, "message.received", conversation_id=c.id, message_id=m.id)
     # Inbound customer messages go through the resolution graph (runs after this transaction commits).
     schedule_ai(background, ctx.organization_id, c.id, m.id)
     return out
@@ -560,6 +565,9 @@ async def escalate(
         data={"reason": body.reason, "ticket_id": str(ticket.id)},
     )
     await db.flush()
+    from app.automation.engine import dispatch
+
+    await dispatch(db, ctx.organization_id, "conversation.escalated", conversation_id=c.id, ticket_id=ticket.id)
     await realtime.publish(ctx.organization_id, "conversation.updated", {"id": str(c.id)})
     return (await _serialize(db, ctx, [c]))[0]
 

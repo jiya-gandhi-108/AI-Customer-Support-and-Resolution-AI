@@ -47,6 +47,8 @@ class Settings(BaseSettings):
     llm_price_output_per_m: float | None = None
     # inline: run the AI graph in the API process after the request; celery: hand off to the worker.
     ai_execution_mode: Literal["inline", "celery", "off"] = "inline"
+    # SLA sweep: in-process loop for single-process deployments (inline mode); Celery beat runs it otherwise.
+    sla_sweep_interval_seconds: int = 60
 
     # Knowledge base
     storage_dir: str = "storage"

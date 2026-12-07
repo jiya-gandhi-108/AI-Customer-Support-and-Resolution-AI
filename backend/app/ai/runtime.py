@@ -410,6 +410,13 @@ def make_persister(execution_id: uuid.UUID):
                         ticket.ai_handling_status = AIHandlingStatus.AI_HANDLING
                     if conv.status in (ConversationStatus.OPEN, ConversationStatus.WAITING_FOR_AGENT):
                         conv.status = ConversationStatus.WAITING_FOR_CUSTOMER
+            from app.automation.engine import dispatch
+
+            await db.flush()
+            if any(c.startswith("ticket #") and "created" in c for c in changes):
+                await dispatch(db, org_id, "ticket.created", ticket_id=ticket.id)
+            if any(c.startswith("handed off") for c in changes):
+                await dispatch(db, org_id, "conversation.escalated", conversation_id=conv.id)
             await db.commit()
         if sent_message_id:
             await realtime.publish(

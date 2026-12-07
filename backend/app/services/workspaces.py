@@ -36,6 +36,11 @@ DEFAULT_SLA_TARGETS = {
     "normal": {"first_response_minutes": 240, "resolution_minutes": 1440},
     "low": {"first_response_minutes": 480, "resolution_minutes": 2880},
 }
+# Built in regardless: assignees hear about at-risk tickets; managers hear about critical ones.
+DEFAULT_ESCALATION = [
+    {"when": "breached", "priority_min": "high", "action": "notify_manager"},
+    {"when": "at_risk", "priority_min": "critical", "action": "mark_escalated"},
+]
 DEFAULT_BUSINESS_HOURS = {d: [["09:00", "18:00"]] for d in ("mon", "tue", "wed", "thu", "fri")}
 
 
@@ -83,6 +88,7 @@ async def create_workspace(
             targets=DEFAULT_SLA_TARGETS,
             timezone=timezone,
             business_hours=DEFAULT_BUSINESS_HOURS,
+            escalation_policy=DEFAULT_ESCALATION,
         )
     )
     await db.flush()

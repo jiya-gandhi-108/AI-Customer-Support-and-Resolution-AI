@@ -2,7 +2,7 @@
 
 import re
 import uuid
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 from difflib import SequenceMatcher
 
 from sqlalchemy import func, select, text
@@ -10,7 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import TenantContext
 from app.core.errors import bad_request, conflict, not_found
-from app.models import Customer, OrganizationMember, SLAPolicy, Ticket, TicketEvent
+from app.models import Customer, OrganizationMember, Ticket, TicketEvent
 from app.models.enums import MemberStatus, Priority, RoleName, TicketStatus
 from app.services import realtime
 
@@ -91,24 +91,10 @@ async def _next_number(db: AsyncSession, org_id: uuid.UUID) -> int:
 
 
 async def apply_sla_targets(db: AsyncSession, ticket: Ticket) -> None:
-    """Wall-clock SLA due dates from the default policy. Business-hours maths lands with the SLA engine (Phase 7)."""
-    policy = await db.scalar(
-        select(SLAPolicy).where(
-            SLAPolicy.organization_id == ticket.organization_id,
-            SLAPolicy.is_default.is_(True),
-            SLAPolicy.is_active.is_(True),
-        )
-    )
-    if policy is None:
-        return
-    target = policy.targets.get(ticket.priority.value)
-    if not target:
-        return
-    start = ticket.created_at or datetime.now(UTC)
-    ticket.sla_policy_id = policy.id
-    ticket.first_response_due_at = start + timedelta(minutes=target["first_response_minutes"])
-    ticket.resolution_due_at = start + timedelta(minutes=target["resolution_minutes"])
-    ticket.sla_status = "on_track"
+    """SLA due dates on the matching policy's business calendar (see app/sla/engine.py)."""
+    from app.sla.engine import apply_targets
+
+    await apply_targets(db, ticket)
 
 
 async def create_ticket(
@@ -158,6 +144,9 @@ async def create_ticket(
         db.add(ticket_event(ctx, ticket, "assigned", to_v=assigned_agent_id, actor_type=actor_type))
     await db.flush()
     await realtime.publish(ctx.organization_id, "ticket.created", {"id": str(ticket.id), "number": ticket.number})
+    from app.automation.engine import dispatch
+
+    await dispatch(db, ctx.organization_id, "ticket.created", ticket_id=ticket.id)
     return ticket
 
 
@@ -183,6 +172,11 @@ async def change_status(db: AsyncSession, ctx: TenantContext, ticket: Ticket, ne
         ticket.closed_at = now
         ticket.resolved_at = ticket.resolved_at or now
     ticket.status = new
+    from app.automation.engine import dispatch
+    from app.sla.engine import on_status_change
+
+    await on_status_change(db, ticket, old, new, now)
+    await dispatch(db, ctx.organization_id, "ticket.status_changed", ticket_id=ticket.id)
 
 
 async def assign(db: AsyncSession, ctx: TenantContext, ticket: Ticket, agent_id: uuid.UUID | None) -> None:
@@ -201,6 +195,9 @@ async def set_priority(db: AsyncSession, ctx: TenantContext, ticket: Ticket, pri
     db.add(ticket_event(ctx, ticket, "priority_changed", ticket.priority.value, priority.value))
     ticket.priority = priority
     await apply_sla_targets(db, ticket)
+    from app.automation.engine import dispatch
+
+    await dispatch(db, ctx.organization_id, "ticket.priority_changed", ticket_id=ticket.id)
 
 
 _WORD = re.compile(r"[a-z0-9]+")

@@ -502,6 +502,36 @@ async def _seed_ai_history(org_id, customer_ids: list, now: datetime) -> int:
     return len(created)
 
 
+async def _seed_operations(org_id, owner_id) -> dict:
+    """Enable a few automation templates and run a real SLA sweep so statuses and risk are computed, not invented."""
+    from app.automation.schema import TEMPLATES
+    from app.models import AutomationRule
+    from app.sla.engine import sweep_org
+
+    async with get_sessionmaker()() as db:
+        for i, key in enumerate(
+            ("escalate_critical_complaints", "assign_delivery", "notify_sla_risk", "recommend_articles")
+        ):
+            t = next(x for x in TEMPLATES if x["key"] == key)
+            db.add(
+                AutomationRule(
+                    organization_id=org_id,
+                    name=t["name"],
+                    description=t["description"],
+                    trigger=t["trigger"],
+                    conditions=t["conditions"],
+                    actions=t["actions"],
+                    run_order=(i + 1) * 10,
+                    created_by_id=owner_id,
+                )
+            )
+        org = await db.get(Organization, org_id)
+        org.settings = {**(org.settings or {}), "sla": {"agent_capacity": 12}}
+        result = await sweep_org(db, org)
+        await db.commit()
+    return result
+
+
 async def _clear_existing(db) -> None:
     orgs = (
         await db.scalars(
@@ -898,8 +928,10 @@ async def seed() -> dict:
         for did in doc_ids:  # index synchronously so the demo is ready immediately
             await ingest_document(did)
         ai_runs = await _seed_ai_history(org.id, [c.id for c in customers[:12]], now)
+        sla = await _seed_operations(org.id, owner.id)
         return {
             "ai_questions_processed": ai_runs,
+            "sla_sweep": sla,
             "workspace_id": str(org.id),
             "knowledge_documents": len(doc_ids),
             "customers": len(customers),

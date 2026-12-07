@@ -8,6 +8,7 @@ import { useMemo, useState } from "react";
 import { NewTicketDialog } from "@/components/tickets/new-ticket-dialog";
 import { PRIORITIES, PriorityBadge, TICKET_STATUSES, TicketStatusBadge } from "@/components/support/badges";
 import { Avatar } from "@/components/ui/avatar";
+import { SLABadge } from "@/components/sla/sla-badge";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -230,7 +231,7 @@ export function TicketsView() {
                         <span className="font-medium text-foreground group-hover:text-accent">{t.subject}</span>
                         <div className="mt-0.5 flex flex-wrap gap-1">
                           {t.category && <Badge>{humanize(t.category)}</Badge>}
-                          {t.sla_status === "breached" && <Badge tone="danger">SLA breached</Badge>}
+                          {(t.sla_status === "breached" || t.sla_status === "at_risk") && <SLABadge status={t.sla_status} />}
                           {t.ai_handling_status !== "not_handled" && <Badge tone="accent">AI: {humanize(t.ai_handling_status)}</Badge>}
                         </div>
                       </Link>

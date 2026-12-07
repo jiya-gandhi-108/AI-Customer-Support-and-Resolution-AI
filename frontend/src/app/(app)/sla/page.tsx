@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
-import { ModulePage } from "@/components/layout/module-page";
+import { SLAView } from "@/components/sla/sla-view";
 
 export const metadata: Metadata = { title: "SLA Management" };
 
 export default function Page() {
-  return <ModulePage href="/sla" />;
+  return <SLAView />;
 }

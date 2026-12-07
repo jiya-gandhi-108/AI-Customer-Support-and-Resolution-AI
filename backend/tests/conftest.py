@@ -5,6 +5,7 @@ from sqlalchemy import create_engine, text
 
 os.environ.setdefault("ENVIRONMENT", "test")
 os.environ.setdefault("LOG_JSON", "false")
+os.environ.setdefault("SLA_SWEEP_INTERVAL_SECONDS", "0")  # tests run sweeps explicitly
 os.environ.setdefault("STORAGE_DIR", "/tmp/resolveai-test-storage")
 
 # A dedicated, disposable database. CI points this at a pgvector/pgvector:pg16 service.

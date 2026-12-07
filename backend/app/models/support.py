@@ -138,6 +138,12 @@ class Ticket(UUIDPk, Timestamps, TenantOwned, DemoFlag, Base):
     resolution_due_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     sla_status: Mapped[str | None] = mapped_column(String(20))  # on_track | at_risk | breached | paused
     sla_risk_score: Mapped[float | None] = mapped_column(Float)
+    # Phase 7: explained risk, pause bookkeeping (waiting on the customer stops the resolution clock), escalation.
+    sla_risk_factors: Mapped[list[dict]] = mapped_column(JSONB, default=list, server_default="[]", nullable=False)
+    sla_paused_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    sla_paused_minutes: Mapped[int] = mapped_column(Integer, default=0, server_default="0", nullable=False)
+    sla_escalated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    sla_checked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     reopened_count: Mapped[int] = mapped_column(Integer, default=0, server_default="0", nullable=False)
 
 

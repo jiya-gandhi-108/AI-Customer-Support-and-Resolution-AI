@@ -226,3 +226,58 @@ export type GapSummary = {
   suggested_articles: { gap_id: string; topic: string; recommendation: string | null; conversations: number }[];
   coverage: { answered: number; total: number; rate: number | null; daily: { date: string; answered: number; total: number; rate: number }[] };
 };
+
+export type SLAStatus = "on_track" | "at_risk" | "breached" | "paused" | "met" | "none";
+export type RiskFactor = { key: string; label: string; weight: number; detail: string };
+export type SLAMetricView = { due_at: string | null; target_minutes: number | null; status: string; elapsed_minutes?: number; remaining_minutes?: number; completed_at?: string };
+export type TicketSLA = {
+  policy: { id: string; name: string; business_hours: boolean; timezone: string; at_risk_threshold: number } | null;
+  status: SLAStatus; active_metric: "first_response" | "resolution" | null; target_minutes: number | null; due_at: string | null;
+  elapsed_minutes: number | null; remaining_minutes: number | null; risk: number | null; risk_level: "low" | "medium" | "high" | null;
+  factors: RiskFactor[]; first_response: SLAMetricView; resolution: SLAMetricView; paused_minutes: number; paused_since: string | null;
+  escalated_at: string | null; model: string;
+  events: { metric: string; type: string; at: string; due_at: string | null; risk: number | null; detail: string | null }[];
+};
+export type SLAPolicy = {
+  id: string; name: string; is_default: boolean; is_active: boolean;
+  targets: Record<"low" | "normal" | "high" | "critical", { first_response_minutes: number; resolution_minutes: number }>;
+  timezone: string; use_business_hours: boolean; business_hours: Record<string, string[][]>; holidays: string[];
+  at_risk_threshold: number; escalation_policy: { when: "at_risk" | "breached"; priority_min: string; action: string }[];
+  applies_to_categories: string[]; open_tickets: number;
+};
+export type SLAOverview = {
+  counts: Record<"on_track" | "at_risk" | "breached" | "paused", number>; unmonitored: number; last_checked_at: string | null;
+  queue: { id: string; number: number; subject: string; priority: string; status: string; sla_status: SLAStatus; risk: number | null;
+    factors: RiskFactor[]; assignee: string | null; first_response_due_at: string | null; resolution_due_at: string | null }[];
+};
+export type Workload = {
+  capacity: number; team_average: number; unassigned: number;
+  agents: { user_id: string; name: string; role: string; open_tickets: number; capacity: number; utilisation: number | null; at_risk: number; breached: number; overloaded: boolean }[];
+  recommendations: { ticket_id: string; number: number; subject: string; risk: number | null; from: { user_id: string; name: string }; to: { user_id: string; name: string }; reason: string }[];
+};
+export type SLAAnalytics = {
+  days: number; resolution: { met: number; breached: number; compliance: number | null }; first_response: { met: number; breached: number; compliance: number | null };
+  open_breaches: number; escalations: number; at_risk_alerts: number;
+  daily: { date: string; met: number; breached: number; compliance: number | null }[];
+  by_priority: { priority: string; met: number; breached: number; compliance: number | null }[];
+  by_category: { category: string; met: number; breached: number; compliance: number | null }[];
+  metric_note: string;
+};
+export type RuleCondition = { field: string; op: string; value?: unknown };
+export type RuleAction = { type: string; [k: string]: unknown };
+export type AutomationRule = {
+  id: string; name: string; description: string | null; trigger: string; conditions: { match: "all" | "any"; conditions: RuleCondition[] };
+  actions: RuleAction[]; is_enabled: boolean; run_order: number; stop_processing: boolean; execution_count: number;
+  last_executed_at: string | null; created_at: string; failures_7d: number;
+};
+export type AutomationCatalogue = {
+  triggers: { key: string; label: string }[];
+  fields: { key: string; type: "enum" | "text" | "list" | "bool" | "number"; label: string; values: string[] | null; ops: string[] }[];
+  no_value_ops: string[]; actions: { type: string; label: string }[]; placeholders: string[];
+  templates: { key: string; name: string; description: string; trigger: string; conditions: AutomationRule["conditions"]; actions: RuleAction[] }[];
+};
+export type AutomationExecution = {
+  id: string; rule_id: string; rule_name: string | null; trigger_event: string; subject_type: string; subject_id: string;
+  status: string; error: string | null; actions_result: Record<string, unknown>[]; duration_ms: number | null; created_at: string;
+};
+export type AppNotification = { id: string; type: string; title: string; body: string | null; link: string | null; data: Record<string, unknown>; read_at: string | null; created_at: string };
