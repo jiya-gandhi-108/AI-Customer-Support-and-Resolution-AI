@@ -15,7 +15,7 @@ from app.db.session import get_db
 from app.knowledge.embeddings import get_embedder
 from app.knowledge.ingest import ingest_document, reembed_workspace, storage_path
 from app.knowledge.parsing import MIME, UploadRejected, detect_type
-from app.knowledge.retrieval import hybrid_search
+from app.knowledge.retrieval import hybrid_search, is_relevant
 from app.models import DocumentChunk, Embedding, KnowledgeDocument
 from app.models.enums import DocumentStatus, DocumentType
 from app.schemas.common import Page
@@ -510,12 +510,13 @@ async def search(
     hits = await hybrid_search(
         db, ctx.organization_id, body.query, k=body.k, category=body.category, language=body.language
     )
-    threshold = get_settings().retrieval_min_score
+    st = get_settings()
     return {
         "query": body.query,
-        "threshold": threshold,
+        "threshold": st.retrieval_min_score,
+        "min_coverage": st.retrieval_min_coverage,
         "embedding_model": get_embedder().model,
-        "results": [{**h.as_source(), "relevant": h.score >= threshold} for h in hits],
+        "results": [{**h.as_source(), "relevant": is_relevant(h)} for h in hits],
     }
 
 

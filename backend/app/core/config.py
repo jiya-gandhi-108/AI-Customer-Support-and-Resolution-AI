@@ -54,6 +54,10 @@ class Settings(BaseSettings):
     chunk_target_tokens: int = 350
     chunk_overlap_tokens: int = 50
     retrieval_min_score: float = 0.25  # fused relevance below this counts as "no relevant knowledge"
+    # A chunk must also cover at least this share of the question's terms, unless the semantic match alone is strong.
+    # Stops "do gift cards expire?" being answered with the gift-wrapping FAQ because both mention "gift".
+    retrieval_min_coverage: float = 0.5
+    retrieval_strong_semantic: float = 0.75
 
     # Observability
     otel_exporter_otlp_endpoint: str | None = None

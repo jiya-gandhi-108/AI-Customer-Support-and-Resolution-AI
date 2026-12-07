@@ -9,14 +9,14 @@ import uuid
 from langchain_core.runnables import RunnableConfig
 
 import app.tools.definitions  # noqa: F401  (registers tools)
-from app.ai.facts import grounded_tokens, knowledge_excerpt, render_fact
+from app.ai.facts import cited_sources, grounded_tokens, knowledge_excerpt, render_fact
 from app.ai.graph import GraphState, traced
 from app.ai.policy import NEEDS_ACTION
 from app.ai.providers import factory
 from app.ai.providers.base import ReplyRequest
 from app.ai.quality import evaluate_reply
 from app.core.config import get_settings
-from app.knowledge.retrieval import _terms, hybrid_search
+from app.knowledge.retrieval import _terms, hybrid_search, is_relevant
 from app.models.enums import ToolCallStatus
 from app.tools.registry import REGISTRY, ToolContext, execute_tool
 
@@ -57,14 +57,14 @@ async def knowledge_retriever(state: GraphState, config: RunnableConfig) -> dict
     u = state.get("understanding") or {}
     intents = [i["label"] for i in u.get("intents", [])]
     query = u.get("normalized_text") or state["original_text"]
-    if intents:
+    if intents and intents[0] != "general_inquiry":
         query = f"{query} {intents[0].replace('_', ' ')}"
     threshold = get_settings().retrieval_min_score
     async with deps["session_factory"]() as db:
         hits = await hybrid_search(db, deps["organization_id"], query, k=4, track=True)
         await db.commit()
     sources = [h.as_source() for h in hits]
-    relevant = [s for s in sources if s["score"] >= threshold]
+    relevant = [s for s in sources if is_relevant(s)]
     retrieval = {
         "query": query,
         "threshold": threshold,
@@ -80,12 +80,13 @@ async def knowledge_retriever(state: GraphState, config: RunnableConfig) -> dict
             f"{(relevant[0]['heading_path'] or '').split(' > ')[-1]} ({relevant[0]['score']:.2f})"
         )
         if relevant
-        else f"No relevant knowledge (best score {retrieval['best_score']:.2f} < {threshold})",
+        else f"No relevant knowledge (best score {retrieval['best_score']:.2f}; needs >= {threshold} and term "
+        f"coverage >= {get_settings().retrieval_min_coverage})",
         "_trace": {
             "output": {
                 "best_score": retrieval["best_score"],
                 "sources": [
-                    {k: s[k] for k in ("document_title", "heading_path", "score", "semantic", "keyword")}
+                    {k: s[k] for k in ("document_title", "heading_path", "score", "semantic", "keyword", "coverage")}
                     for s in sources
                 ],
             }
@@ -400,15 +401,17 @@ async def response_generator(state: GraphState, config: RunnableConfig) -> dict:
         also_handing_off=action == "handoff" and bool(facts),
     )
     reply, meta = await factory.reply(req)
+    cited = cited_sources(reply.text, req.sources)
     return {
         "reply": {
             "text": reply.text,
             "language": reply.language,
             "kind": kind,
             "facts": facts,
-            "sources": [{k: s[k] for k in ("title", "section", "document_id")} for s in req.sources],
+            "sources": [{k: s[k] for k in ("title", "section", "document_id")} for s in cited],
         },
-        "_summary": f"Drafted {kind} reply in {reply.language} ({len(facts)} fact(s), {len(req.sources)} source(s))",
+        "_summary": f"Drafted {kind} reply in {reply.language} ({len(facts)} fact(s), {len(cited)} of "
+        f"{len(req.sources)} source(s) cited)",
         "_trace": {
             "provider": meta.provider,
             "model": meta.model,

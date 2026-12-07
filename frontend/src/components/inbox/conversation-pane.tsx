@@ -5,6 +5,7 @@ import { AlertTriangle, Bot, CheckCircle2, FlaskConical, Lock, MessageSquare, Pe
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { MessageAnnotationsView } from "@/components/ai/annotations";
+import { ApprovalsPanel } from "@/components/ai/approvals-panel";
 import { ExecutionDrawer } from "@/components/ai/execution-drawer";
 import { ConversationStatusBadge, PRIORITIES, SentimentBadge } from "@/components/support/badges";
 import { Avatar } from "@/components/ui/avatar";
@@ -54,9 +55,16 @@ function MessageBubble({ m, mine, customerName, onEdit, onTrace }: { m: Message;
           <MessageAnnotationsView ann={m.ai_annotations as MessageAnnotations | null} normalized={m.normalized_text}
             original={m.original_text} onTrace={onTrace} />
         )}
-        {m.sender_type === "ai" && typeof m.ai_annotations?.execution_id === "string" && (
-          <button type="button" className="mt-1 text-[11px] text-accent hover:underline" onClick={() => onTrace(m.ai_annotations!.execution_id as string)}>Why this reply?</button>
-        )}
+        {m.sender_type === "ai" && typeof m.ai_annotations?.execution_id === "string" && (() => {
+          const ann = m.ai_annotations as MessageAnnotations;
+          return (
+            <div className="mt-1 flex flex-wrap items-center justify-end gap-1 text-[11px]">
+              {ann.sources?.map((s) => <Badge key={s.document_id + s.section} className="text-[10px]" title="Knowledge source">📄 {s.title} › {s.section}</Badge>)}
+              {ann.tools?.map((t, i) => <Badge key={t.tool + i} tone={t.status === "succeeded" ? "success" : t.status === "awaiting_approval" ? "warning" : "neutral"} className="text-[10px] font-mono">{t.tool}</Badge>)}
+              <button type="button" className="text-accent hover:underline" onClick={() => onTrace(ann.execution_id!)}>Why this reply?</button>
+            </div>
+          );
+        })()}
         {(m.edited_at || (mine && onEdit)) && (
           <p className="mt-1 text-[11px] text-muted-foreground">
             {m.edited_at && <span title={`Original: ${m.original_text}`}>Edited · original kept</span>}
@@ -293,6 +301,7 @@ export function ConversationPane({ id }: { id: string }) {
           </Button>
         </div>
       )}
+      <div className="border-t border-border px-4 py-2 empty:hidden"><ApprovalsPanel conversationId={c.id} /></div>
       {canReply ? (
         <form className="border-t border-border bg-surface p-3" onSubmit={(e) => { e.preventDefault(); if (text.trim()) send.mutate(); }}>
           <div className="mb-2 flex gap-1 text-xs">

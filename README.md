@@ -18,8 +18,9 @@ Built phase by phase. Every phase is tested before the next one starts.
 | 1 | Architecture, full 33-table schema + migration, API foundation, app shell, Docker, CI | ✅ done |
 | 2 | Auth + sessions, workspaces, team invites, RBAC, customers, tickets, live inbox, demo workspace | ✅ done |
 | 3 | AI understanding (typos, multi-intent, follow-ups, 7 languages), 16-node LangGraph, memory, clarify/hand-off, Copilot, traces, eval set | ✅ done |
-| 4 | Knowledge base + RAG, tool registry, mock commerce adapter | next |
-| 5–10 | AI understanding, RAG + tools, approvals + quality scoring, multilingual + gaps, SLA + automation, widget + integrations, analytics + audit, hardening + deploy | planned |
+| 4 | Knowledge base (upload, FAQ, versions, playground), hybrid RAG with citations, 21-tool registry, policy-checked refunds/returns, approval gate, mock + REST commerce adapters | ✅ done |
+| 5 | Approvals queue + Copilot workspace + response quality scoring | next |
+| 6–10 | Multilingual + knowledge gaps, SLA + automation, widget + integrations, analytics + audit, hardening + deploy | planned |
 
 Pages for modules that are not built yet say so plainly. They never show placeholder numbers.
 

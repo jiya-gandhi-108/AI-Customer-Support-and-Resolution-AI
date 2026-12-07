@@ -106,6 +106,32 @@ def knowledge_excerpt(content: str, query_terms: list[str], max_sentences: int =
     return " ".join(s for _, s in chosen if not s.lower().startswith(("q:",))).replace("A: ", "")
 
 
+def cited_sources(reply_text: str, sources: list[dict], min_overlap: float = 0.5) -> list[dict]:
+    """Sources the reply actually draws on, so citations are never decorative.
+
+    A source counts when the reply names its document, or when at least half (and at least three) of the excerpt's content
+    words appear in the reply (paraphrase-tolerant without an extra model call).
+    """
+    text = reply_text.lower()
+    words = set(re.findall(r"[a-z\u00c0-\uffff]{4,}", text))
+    used: list[dict] = []
+    titled: set[str] = set()
+    for s in sources:
+        ex = set(re.findall(r"[a-z\u00c0-\uffff]{4,}", s.get("excerpt", "").lower()))
+        shared = len(ex & words)
+        if (
+            ex and shared >= 3 and shared / len(ex) >= min_overlap
+        ):  # >= 3 words: "gift cards" alone is a topic, not a quote
+            used.append(s)
+            titled.add(s["document_id"])
+    for s in sources:
+        # Naming a document cites one section of it (the best-ranked), not every section retrieved.
+        if s not in used and s["document_id"] not in titled and s["title"].lower() in text:
+            used.append(s)
+            titled.add(s["document_id"])
+    return used
+
+
 IDENTIFIER_RE = re.compile(r"\b(?:ORD|SUB|TRK)[-_]?\d{3,}\b|\btxn_[a-z0-9]{6,}\b|\b\d+[.,]\d{2}\b", re.IGNORECASE)
 
 

@@ -175,3 +175,47 @@ def test_quality_allows_claims_only_for_executed_tools_and_requires_grounding():
         grounding=set(),
     )
     assert review["outcome"] == "pass"
+
+
+def test_only_sources_the_reply_uses_are_cited():
+    from app.ai.facts import cited_sources
+
+    srcs = [
+        {
+            "title": "Store FAQ",
+            "section": "Hours",
+            "document_id": "a",
+            "excerpt": "Our store is open 10am to 4pm on Sundays.",
+        },
+        {
+            "title": "Shipping and Delivery",
+            "section": "Delays",
+            "document_id": "b",
+            "excerpt": "If your order is more than 7 days past its estimated delivery date, contact us.",
+        },
+    ]
+    reply = "Hi Jane, yes. Our store is open from 10am to 4pm on Sundays for pickups."
+    assert [s["document_id"] for s in cited_sources(reply, srcs)] == ["a"]
+    assert cited_sources("According to our Shipping and Delivery page, we will check.", srcs)[0]["document_id"] == "b"
+    assert cited_sources("A refund request has been submitted for review.", srcs) == []
+
+
+def test_sibling_sections_of_a_named_document_are_not_all_cited():
+    from app.ai.facts import cited_sources
+
+    srcs = [
+        {
+            "title": "Gift cards FAQ",
+            "section": "Expiry",
+            "document_id": "g",
+            "excerpt": "Lumen gift cards never expire and can be used on any order.",
+        },
+        {
+            "title": "Gift cards FAQ",
+            "section": "Refunds",
+            "document_id": "g",
+            "excerpt": "Gift cards are non-refundable.",
+        },
+    ]
+    reply = "According to our Gift cards FAQ (Expiry): Lumen gift cards never expire and can be used on any order."
+    assert [s["section"] for s in cited_sources(reply, srcs)] == ["Expiry"]

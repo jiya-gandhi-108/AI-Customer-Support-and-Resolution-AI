@@ -1,7 +1,7 @@
 "use client";
 
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Bot, Cpu, Workflow } from "lucide-react";
+import { Bot, Cpu, Wrench, Workflow } from "lucide-react";
 import { useState } from "react";
 import { ExecutionDrawer } from "@/components/ai/execution-drawer";
 import { PageHeader } from "@/components/layout/page-header";
@@ -18,9 +18,9 @@ import { api, errorMessage } from "@/lib/api";
 import { useSession } from "@/lib/auth";
 import { humanize, relativeTime } from "@/lib/format";
 import { useRealtime } from "@/lib/realtime";
-import type { AISettings, ExecutionBrief, Page } from "@/lib/types";
+import type { AISettings, ExecutionBrief, Page, ToolInfo } from "@/lib/types";
 
-const CURRENT_PHASE = 3;
+const CURRENT_PHASE = 4;
 
 function Thresholds({ settings }: { settings: AISettings }) {
   const { can } = useSession();
@@ -77,6 +77,7 @@ export function AIAgentsView() {
   });
   useRealtime((e) => { if (e.event === "ai.execution.completed") qc.invalidateQueries({ queryKey: ["executions", "list"] }); });
   const s = settings.data;
+  const tools = useQuery({ queryKey: ["tools"], queryFn: () => api<ToolInfo[]>("/tools") });
 
   return (
     <>
@@ -120,6 +121,31 @@ export function AIAgentsView() {
             </ol>
           )}
         </CardContent>
+      </Card>
+
+      <Card className="mt-6">
+        <CardHeader><CardTitle className="flex items-center gap-2"><Wrench className="size-4" />Tool registry</CardTitle>
+          <CardDescription>Everything the AI and agents can do. Arguments are validated, identifiers verified, and every call is audited. The AI only touches verified records of the current customer.</CardDescription></CardHeader>
+        {!tools.data ? <CardContent><Skeleton className="h-40" /></CardContent> : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead className="border-b border-border bg-surface-muted/60 text-left text-xs font-medium text-muted-foreground">
+                <tr><th className="px-4 py-2.5">Tool</th><th className="px-4 py-2.5">Category</th><th className="px-4 py-2.5">Type</th><th className="px-4 py-2.5">AI may use</th><th className="px-4 py-2.5">Approval</th></tr>
+              </thead>
+              <tbody className="divide-y divide-border">
+                {tools.data.map((t) => (
+                  <tr key={t.name}>
+                    <td className="px-4 py-2"><p className="font-mono text-xs font-medium">{t.name}</p><p className="text-xs text-muted-foreground">{t.description}</p></td>
+                    <td className="px-4 py-2 text-muted-foreground">{humanize(t.category)}</td>
+                    <td className="px-4 py-2">{t.read_only ? <Badge>Read-only</Badge> : <Badge tone="warning">Changes data</Badge>}</td>
+                    <td className="px-4 py-2">{t.ai_allowed ? "Yes" : "Agents only"}</td>
+                    <td className="px-4 py-2">{t.approval === "policy" ? <Badge tone="danger">Required (policy)</Badge> : t.approval === "always" ? <Badge tone="danger">Always</Badge> : "—"}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
       </Card>
 
       <Card className="mt-6">

@@ -187,3 +187,35 @@ async def test_ai_cannot_touch_other_customers_orders(client):
     assert (
         await client.get("/api/tool-calls", params={"conversation_id": conv["id"]}, headers=acc.headers)
     ).json() == []
+
+
+async def test_plain_question_without_a_topic_keyword_is_answered_from_knowledge(client):
+    """Offline fallback: a bare question ("do gift cards expire?") must reach retrieval, not a clarification."""
+    acc = await signup(client)
+    cust = await make_customer(client, acc)
+    await faq(
+        client,
+        acc,
+        "Q: Do gift cards expire?\nA: Gift cards never expire and work on any order.\n"
+        "Q: Can I refund a gift card?\nA: Gift cards are non-refundable.",
+    )
+    conv = await start(client, acc, cust, "ai")
+    d = await say(client, acc, conv, "do gift cards expire?")
+    reply = ai_messages(d)[-1]
+    assert "never expire" in reply["original_text"]
+    assert reply["ai_annotations"]["sources"]
+    ex = await latest_exec(client, acc, conv)
+    assert ex["summary"]["plan"]["action"] == "answer"
+
+
+async def test_sharing_one_word_with_a_faq_is_not_enough_to_answer(client):
+    """'gift' alone matches the gift-wrapping FAQ; answering from it would be a confident wrong answer."""
+    acc = await signup(client)
+    cust = await make_customer(client, acc)
+    await faq(client, acc, "Q: Do you offer gift wrapping?\nA: Gift wrapping is available at checkout.")
+    conv = await start(client, acc, cust, "ai")
+    d = await say(client, acc, conv, "do gift cards expire?")
+    assert "wrapping" not in ai_messages(d)[-1]["original_text"]
+    ex = await latest_exec(client, acc, conv)
+    assert ex["summary"]["retrieval"]["no_relevant_results"] is True
+    assert d["status"] == "escalated"

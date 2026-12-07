@@ -145,10 +145,9 @@ customer message ─▶ (after commit) ─▶ run_message  [Redis lock per conve
     message_normalizer → language_detector → context_retriever → intent_classifier (1 LLM call)
     → entity_extractor (regex ∪ LLM, verified against DB) → sentiment_analyzer → ambiguity_detector
     ─┬─ clarification ─────────────────────────────┐
-     └─ knowledge_retriever* ─▶ action_planner ◀───┘ → policy_validator ─┬─ tool_executor* → human_approval*
+     └─ knowledge_retriever ─▶ action_planner ◀────┘ → policy_validator ─┬─ tool_executor → human_approval
                                                                        └──────────────┬──────────────────┘
        response_generator → response_quality_evaluator → conversation_persister → audit_logger
-  (* recorded as skipped until Phase 4/5)
 ```
 
 * **Providers.** `GeminiProvider` uses schema-constrained JSON (`response_schema=Understanding`). On an
@@ -158,6 +157,17 @@ customer message ─▶ (after commit) ─▶ run_message  [Redis lock per conve
 * **Modes.** AI sends the reply if deterministic checks pass, otherwise it holds the reply and hands off.
   Copilot stores a suggestion on the execution. Human only annotates the message (configurable).
 * **Memory.** `conversations.entity_memory` holds verified entities, recent intents, summary and actions.
+* **Knowledge (Phase 4).** Upload → parse (PDF/DOCX/TXT/CSV/MD/HTML) → heading-aware chunks → embeddings
+  (Gemini, or an offline hashing model that is labelled as such). Retrieval fuses pgvector cosine (0.55),
+  `ts_rank_cd` (0.30) and term coverage (0.15). A chunk is *relevant* only if it scores ≥ `RETRIEVAL_MIN_SCORE`
+  **and** covers ≥ `RETRIEVAL_MIN_COVERAGE` of the question's terms (or matches strongly by meaning). No relevant
+  chunk means hand-off, never an invented answer. The playground uses the same rule.
+* **Tools (Phase 4).** `app/tools/registry.py`: typed args, read/write split, permission per tool, an AI
+  allow-list, verified-entity scoping (the AI can only touch the current customer's verified records),
+  idempotency keys, and an approval gate. Refund/return eligibility is deterministic code (`app/tools/policy.py`).
+  Commerce goes through an adapter (`mock` backed by the DB, or `rest` for a real sandbox).
+* **Grounding.** Every identifier and amount in a reply must appear in tool facts or retrieved sources, action
+  claims need a succeeded tool call, and only sources the reply actually draws on are cited.
   `pending_question` holds the one outstanding clarification, with candidates and an attempt count.
   Verified information is never requested twice. After `max_clarifications` attempts the conversation
   is handed to a person.
@@ -189,7 +199,8 @@ are recorded per node in `agent_traces`.
 | 1 | Architecture, monorepo, full schema + migration, app shells, Docker, CI | ✅ |
 | 2 | Auth, tenants, RBAC, customers, tickets, conversations, inbox APIs + UI | ✅ |
 | 3 | AI understanding + LangGraph + conversation memory | ✅ |
-| 4 | RAG, knowledge base, tool registry, mock commerce adapter | ⏳ |
+| 4 | RAG, knowledge base, tool registry, mock commerce adapter | ✅ |
+| 5 | Approvals queue, Copilot, response quality scoring | ⏳ |
 | 5 | Approvals, Copilot, response quality scoring | |
 | 6 | Multilingual, knowledge-gap detection | |
 | 7 | SLA engine, automation rules | |

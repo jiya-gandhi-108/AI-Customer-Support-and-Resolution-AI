@@ -73,6 +73,17 @@ class Hit:
         return d
 
 
+def is_relevant(hit: "Hit | dict") -> bool:
+    """Single relevance rule used by the AI and the playground, so what agents test is what the AI does."""
+    from app.core.config import get_settings
+
+    st = get_settings()
+    get = hit.get if isinstance(hit, dict) else lambda k: getattr(hit, k)
+    if get("score") < st.retrieval_min_score:
+        return False
+    return get("coverage") >= st.retrieval_min_coverage or get("semantic") >= st.retrieval_strong_semantic
+
+
 def _terms(q: str) -> list[str]:
     return [t for t in re.findall(r"\w+", q.lower(), re.UNICODE) if len(t) > 1 and t not in STOP][:24]
 

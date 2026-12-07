@@ -102,6 +102,10 @@ INTENT_RULES: dict[str, list[tuple[str, float]]] = {
         )
     ],
 }
+QUESTION_RE = re.compile(
+    r"\?$|^(do|does|did|can|could|is|are|will|would|how|what|when|where|which|who|why)\b",
+    re.IGNORECASE,
+)
 HUMAN_RE = re.compile(
     r"\b(human|real person|agent|representative|manager|supervisor|talk to (someone|a person)|"
     r"call me|speak to)\b|hablar con (una persona|un agente)|parler à (un|une) (humain|conseiller)|"
@@ -157,6 +161,10 @@ class HeuristicProvider:
         entities: list[Entity] = regex_entities(req.original_text)
         if not scores and entities and req.pending_question:
             scores[req.pending_question.get("intent", "general_inquiry")] = 0.6
+        if not scores and QUESTION_RE.search(req.original_text.strip()) and len(req.original_text.split()) >= 3:
+            # A plain question with no recognised topic is a general inquiry: retrieval decides whether we can
+            # answer it from the knowledge base, otherwise it is handed off. Scored just above intent_min (0.5) and below every keyword rule (>= 0.6).
+            scores["general_inquiry"] = 0.55
 
         wants_human = bool(HUMAN_RE.search(req.original_text))
         strong = len(STRONG_NEG.findall(req.original_text)) + len(
@@ -322,7 +330,8 @@ def template_reply(req: ReplyRequest) -> str:
     if req.kind == "answer":
         # Offline fallback: facts and knowledge excerpts are English; the quality gate holds non-English mismatches.
         body = " ".join(req.facts)
-        if req.sources:
+        if req.sources and not req.facts:
+            # Account facts already answer action replies; quoting a loosely related policy would only add noise.
             src = req.sources[0]
             body = (
                 body + " " if body else ""

@@ -116,3 +116,21 @@ export async function downloadFile(path: string, query: Query, filename: string)
   a.click();
   URL.revokeObjectURL(url);
 }
+
+/** Multipart upload (FormData) with auth headers and the same error handling as `api`. */
+export async function upload<T>(path: string, form: FormData): Promise<T> {
+  const res = await fetch(`/api${path}`, {
+    method: "POST",
+    body: form,
+    headers: {
+      ...(session.token ? { Authorization: `Bearer ${session.token}` } : {}),
+      ...(session.workspaceId ? { "X-Workspace-Id": session.workspaceId } : {}),
+    },
+  });
+  const data = await res.json().catch(() => null);
+  if (!res.ok) {
+    const err = (data as { error?: { code?: string; message?: string } } | null)?.error ?? {};
+    throw new ApiError(res.status, err.code ?? "http_error", err.message ?? res.statusText);
+  }
+  return data as T;
+}

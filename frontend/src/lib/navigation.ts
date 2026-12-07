@@ -39,7 +39,7 @@ export const NAV_ITEMS: NavItem[] = [
   { href: "/ai-agents", label: "AI Agents", icon: Bot, group: "Intelligence", phase: 3,
     description: "Model status, decision thresholds, the resolution pipeline and every AI run." },
   { href: "/knowledge", label: "Knowledge Base", icon: BookOpen, group: "Intelligence", phase: 4,
-    description: "Document ingestion, hybrid retrieval, versioning and knowledge-gap detection." },
+    description: "Documents and FAQs the AI answers from, with versioning and a retrieval playground." },
   { href: "/ai-quality", label: "AI Quality", icon: ShieldCheck, group: "Intelligence", phase: 5,
     description: "Response quality scoring, thresholds, calibration and evaluation runs." },
   { href: "/analytics", label: "Analytics", icon: BarChart3, group: "Intelligence", phase: 9,

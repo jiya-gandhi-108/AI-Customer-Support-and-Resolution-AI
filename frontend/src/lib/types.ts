@@ -99,6 +99,8 @@ export type MessageAnnotations = {
   execution_id?: string; intents?: IntentScore[]; entities?: AIEntity[]; sentiment?: string | null;
   urgency?: string | null; is_follow_up?: boolean; wants_human?: boolean; injection_signals?: string[];
   provider?: string | null; test_channel?: boolean; seeded_demo?: boolean; kind?: string;
+  sources?: { title: string; section: string; document_id: string }[];
+  tools?: { tool: string; status: string }[];
 };
 export type HandoffSummary = {
   issue: string; intents: string[]; entities: { type: string; normalized: string; verified: boolean; reason: string | null }[];
@@ -125,4 +127,33 @@ export type AISettings = {
   analyze_in_human_mode: boolean;
   provider: { provider: string; configured: boolean; model: string; fallback: string; pricing_configured: boolean };
   execution_mode: string; graph_version: string; pipeline: { node: string; description: string; phase: number }[];
+};
+
+export type DocStatus = "uploaded" | "processing" | "indexed" | "failed" | "inactive";
+export type KnowledgeDoc = {
+  id: string; document_key: string; version: number; title: string; doc_type: string; status: DocStatus;
+  category: string | null; language: string; tags: string[]; is_active: boolean; file_name: string | null;
+  size_bytes: number | null; chunk_count: number; retrieval_count: number; error: string | null; is_demo: boolean;
+  created_at: string; updated_at: string; published_at: string | null;
+};
+export type KnowledgeChunk = { id: string; chunk_index: number; heading_path: string | null; content: string; token_count: number };
+export type KnowledgeDocDetail = KnowledgeDoc & { chunks: KnowledgeChunk[]; versions: KnowledgeDoc[]; content_preview: string | null };
+export type KnowledgeStats = {
+  documents_by_status: Record<string, number>; active_by_type: Record<string, number>;
+  active_by_category: Record<string, number>; chunks: number; chunks_missing_current_embeddings: number;
+  embedding_model: string; semantic: boolean; most_retrieved: { id: string; title: string; retrievals: number }[];
+};
+export type SearchResult = {
+  chunk_id: string; document_id: string; document_title: string; heading_path: string | null; content: string;
+  snippet: string; category: string | null; semantic: number; keyword: number; coverage: number; score: number; relevant: boolean;
+};
+export type ToolInfo = {
+  name: string; category: string; description: string; read_only: boolean; permission: string; ai_allowed: boolean;
+  approval: "never" | "always" | "policy"; allowed_for_you: boolean;
+};
+export type Approval = {
+  id: string; tool_call_id: string; tool_name: string; conversation_id: string | null; execution_id: string | null;
+  action_summary: string; risk_level: string; required_permission: string; evidence: Record<string, unknown>;
+  status: string; decided_by_id: string | null; decided_at: string | null; decision_note: string | null;
+  created_at: string; expires_at: string | null;
 };
