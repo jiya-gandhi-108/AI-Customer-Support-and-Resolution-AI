@@ -78,9 +78,14 @@ async def test_lost_parcel_creates_refund_request_and_tells_customer_it_is_under
     assert len(approvals) == 1 and approvals[0]["tool_name"] == "create_refund_request"
     assert approvals[0]["evidence"]["eligibility"]["rule"] == "lost_in_transit"
     r = await client.post(f"/api/approvals/{approvals[0]['id']}/approve", json={}, headers=manager.headers)
-    assert r.status_code == 200
+    assert r.status_code == 200 and r.json()["evidence"]["follow_up"]["customer_notified"] is True
+    # Phase 5: the customer hears the outcome, built from the executed refund, and the ticket moves on.
+    after = (await client.get(f"/api/conversations/{conv['id']}", headers=acc.headers)).json()
+    update = ai_messages(after)[-1]
+    assert update["ai_annotations"]["kind"] == "approval_update" and "ORD-81001" in update["original_text"]
+    assert after["status"] == "waiting_for_customer"
     ticket = (await client.get(f"/api/tickets/{d['ticket_id']}", headers=acc.headers)).json()
-    assert ticket["status"] == "waiting_for_internal"
+    assert ticket["status"] == "waiting_for_customer"
 
 
 async def test_delivered_but_not_received_is_handed_off_with_facts(client):

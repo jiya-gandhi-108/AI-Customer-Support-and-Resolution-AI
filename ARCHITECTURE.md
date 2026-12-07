@@ -166,6 +166,20 @@ customer message ─▶ (after commit) ─▶ run_message  [Redis lock per conve
   allow-list, verified-entity scoping (the AI can only touch the current customer's verified records),
   idempotency keys, and an approval gate. Refund/return eligibility is deterministic code (`app/tools/policy.py`).
   Commerce goes through an adapter (`mock` backed by the DB, or `rest` for a real sandbox).
+* **Quality engine (Phase 5).** `app/ai/evaluation.py` scores every AI draft (sent, held, Copilot suggestion,
+  post-approval update) on nine dimensions. Rule-based checks decide the critical ones (action claims, grounding,
+  leakage, placeholders, requests for secrets) and block on their own. An optional LLM judge may only *lower*
+  relevance, completeness, clarity and tone. Outcome: block on any critical failure or score < `review_min`; review
+  on any failed check or score < `pass_min`; else pass. Workspaces set thresholds and whether review drafts are held
+  or sent-and-flagged. Results are stored in `response_quality_scores`; managers label drafts and
+  `/api/quality/calibration` reports agreement, the confusion matrix, pass-when-a-person-would-block counts, and a
+  threshold suggestion once ≥ 20 labels exist. A quality score never authorizes anything.
+* **Approvals follow-through (Phase 5).** Approve runs the tool in the approver's context, then sends the customer
+  an update built only from the executed result (through the same quality gate). Reject sends nothing; the
+  conversation returns to an agent with the reviewer's reason as a note.
+* **Copilot (Phase 5).** `GET /conversations/{id}/copilot` assembles summary, suggested reply, articles, missing
+  info, recommended resolution (write actions only *suggested*), and a note draft. `POST …/copilot/check` runs an
+  agent's draft through the deterministic checks as advice.
 * **Grounding.** Every identifier and amount in a reply must appear in tool facts or retrieved sources, action
   claims need a succeeded tool call, and only sources the reply actually draws on are cited.
   `pending_question` holds the one outstanding clarification, with candidates and an attempt count.
@@ -200,7 +214,8 @@ are recorded per node in `agent_traces`.
 | 2 | Auth, tenants, RBAC, customers, tickets, conversations, inbox APIs + UI | ✅ |
 | 3 | AI understanding + LangGraph + conversation memory | ✅ |
 | 4 | RAG, knowledge base, tool registry, mock commerce adapter | ✅ |
-| 5 | Approvals queue, Copilot, response quality scoring | ⏳ |
+| 5 | Approvals queue, Copilot, response quality scoring | ✅ |
+| 6 | Multilingual support, knowledge-gap detection | ⏳ |
 | 5 | Approvals, Copilot, response quality scoring | |
 | 6 | Multilingual, knowledge-gap detection | |
 | 7 | SLA engine, automation rules | |

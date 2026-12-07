@@ -1,11 +1,13 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { AlertTriangle, Bot, CheckCircle2, FlaskConical, Lock, MessageSquare, Pencil, RotateCcw, Send, Sparkles } from "lucide-react";
+import { AlertTriangle, Bot, CheckCircle2, FlaskConical, Lock, MessageSquare, Pencil, RotateCcw, Send, ShieldCheck, Sparkles } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { MessageAnnotationsView } from "@/components/ai/annotations";
 import { ApprovalsPanel } from "@/components/ai/approvals-panel";
+import { CopilotPanel } from "@/components/ai/copilot-panel";
+import { QualityBadge } from "@/components/quality/quality-badge";
 import { ExecutionDrawer } from "@/components/ai/execution-drawer";
 import { ConversationStatusBadge, PRIORITIES, SentimentBadge } from "@/components/support/badges";
 import { Avatar } from "@/components/ui/avatar";
@@ -21,8 +23,9 @@ import { api, errorMessage } from "@/lib/api";
 import { useSession } from "@/lib/auth";
 import { dateTime, humanize, languageName } from "@/lib/format";
 import { useAssignableAgents } from "@/lib/queries";
+import { onComposerInsert } from "@/lib/composer-bridge";
 import { useRealtime } from "@/lib/realtime";
-import type { ConversationDetail, ExecutionBrief, HandlingMode, Message, MessageAnnotations, Note } from "@/lib/types";
+import type { ConversationDetail, DraftCheck, ExecutionBrief, HandlingMode, Message, MessageAnnotations, Note } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
 const MODES: { value: HandlingMode; label: string; hint: string }[] = [
@@ -60,6 +63,7 @@ function MessageBubble({ m, mine, customerName, onEdit, onTrace }: { m: Message;
           return (
             <div className="mt-1 flex flex-wrap items-center justify-end gap-1 text-[11px]">
               {ann.sources?.map((s) => <Badge key={s.document_id + s.section} className="text-[10px]" title="Knowledge source">📄 {s.title} › {s.section}</Badge>)}
+              {ann.quality && ann.quality.outcome !== "pass" && <QualityBadge outcome={ann.quality.outcome} score={ann.quality.score} />}
               {ann.tools?.map((t, i) => <Badge key={t.tool + i} tone={t.status === "succeeded" ? "success" : t.status === "awaiting_approval" ? "warning" : "neutral"} className="text-[10px] font-mono">{t.tool}</Badge>)}
               <button type="button" className="text-accent hover:underline" onClick={() => onTrace(ann.execution_id!)}>Why this reply?</button>
             </div>
@@ -102,6 +106,13 @@ export function ConversationPane({ id }: { id: string }) {
     const t = setInterval(() => setNow(Date.now()), 30_000);
     return () => clearInterval(t);
   }, []);
+  const [check, setCheck] = useState<DraftCheck | null>(null);
+  const [copilotOpen, setCopilotOpen] = useState(false);
+  useEffect(() => onComposerInsert(id, (t, target, mode) => {
+    setTab(target);
+    setText((cur) => (mode === "append" && cur.trim() ? `${cur.trimEnd()}\n\n${t}` : t));
+    setCheck(null);
+  }), [id]);
   const bottomRef = useRef<HTMLDivElement>(null);
   const lastTypingSent = useRef(0);
   const typingTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -170,7 +181,13 @@ export function ConversationPane({ id }: { id: string }) {
       if (tab === "customer") return api(`/conversations/${id}/customer-messages`, { method: "POST", body: { text: body } });
       return api(`/conversations/${id}/messages`, { method: "POST", body: { text: body, client_message_id: crypto.randomUUID() } });
     },
-    onSuccess: () => { setText(""); sendTyping(false); invalidate(); },
+    onSuccess: () => { setText(""); setCheck(null); sendTyping(false); invalidate(); },
+    onError: (e) => toast.error(errorMessage(e)),
+  });
+
+  const checkDraft = useMutation({
+    mutationFn: () => api<DraftCheck>(`/conversations/${id}/copilot/check`, { method: "POST", body: { text: text.trim() } }),
+    onSuccess: setCheck,
     onError: (e) => toast.error(errorMessage(e)),
   });
 
@@ -210,6 +227,7 @@ export function ConversationPane({ id }: { id: string }) {
           </div>
           {canReply && (
             <div className="flex gap-2">
+              <Button size="sm" variant="ghost" className="xl:hidden" onClick={() => setCopilotOpen(true)}><Sparkles /> Copilot</Button>
               {c.status !== "escalated" && !closed && (
                 <Button size="sm" variant="secondary" onClick={() => setEscalating(true)}><AlertTriangle /> Escalate</Button>
               )}
@@ -315,12 +333,19 @@ export function ConversationPane({ id }: { id: string }) {
           <Textarea aria-label={tab === "note" ? "Internal note" : tab === "customer" ? "Customer test message" : "Reply"} dir="auto"
             placeholder={tab === "note" ? "Only your team sees this" : tab === "customer" ? "Simulate a customer message (marked as a test)" : `Reply to ${c.customer.name}…`}
             className={cn("min-h-20", tab === "note" && "border-amber-200 bg-warning-soft/40")} value={text}
-            onChange={(e) => { setText(e.target.value); if (tab === "reply") sendTyping(true); }}
+            onChange={(e) => { setText(e.target.value); setCheck(null); if (tab === "reply") sendTyping(true); }}
             onBlur={() => tab === "reply" && sendTyping(false)}
             onKeyDown={(e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey) && text.trim()) { e.preventDefault(); send.mutate(); } }} />
+          {check && tab === "reply" && <DraftCheckResult check={check} />}
           <div className="mt-2 flex items-center justify-between">
             <span className="flex items-center gap-3 text-[11px] text-muted-foreground">
               Ctrl + Enter to send
+              {tab === "reply" && (
+                <button type="button" className="inline-flex items-center gap-1 text-accent hover:underline disabled:opacity-50"
+                  disabled={!text.trim() || checkDraft.isPending} onClick={() => checkDraft.mutate()}>
+                  <ShieldCheck className="size-3" />{checkDraft.isPending ? "Checking…" : "Check draft"}
+                </button>
+              )}
               {c.handling_mode !== "ai" && (
                 <button type="button" className="inline-flex items-center gap-1 text-accent hover:underline disabled:opacity-50" disabled={runAi.isPending}
                   onClick={() => runAi.mutate()}><Sparkles className="size-3" />Suggest reply</button>
@@ -336,6 +361,11 @@ export function ConversationPane({ id }: { id: string }) {
       )}
 
       <ExecutionDrawer executionId={traceId} onClose={() => setTraceId(null)} />
+      <Dialog open={copilotOpen} onOpenChange={setCopilotOpen}>
+        <DialogContent title="Copilot" description="Suggestions only. Edit before using; nothing is sent for you." className="max-w-xl p-0">
+          <CopilotPanel conversationId={id} />
+        </DialogContent>
+      </Dialog>
       <EscalateDialog open={escalating} onOpenChange={setEscalating} conversationId={id} onDone={invalidate} />
       {editing && <EditMessageDialog message={editing} conversationId={id} onClose={() => setEditing(null)} onDone={invalidate} />}
     </div>
@@ -393,5 +423,22 @@ function EditMessageDialog({ message, conversationId, onClose, onDone }: { messa
         </form>
       </DialogContent>
     </Dialog>
+  );
+}
+
+function DraftCheckResult({ check }: { check: DraftCheck }) {
+  const issues = check.checks.filter((c) => !c.passed);
+  return (
+    <div role="status" className={cn("mt-2 rounded-md border px-3 py-2 text-xs", check.critical_failures.length ? "border-red-200 bg-danger-soft" : issues.length ? "border-amber-200 bg-warning-soft" : "border-emerald-200 bg-success-soft")}>
+      <div className="flex items-center gap-2"><QualityBadge outcome={check.outcome} score={check.score} />
+        <span>{issues.length ? `${issues.length} thing(s) to look at before sending` : "No issues found by the policy checks"}</span></div>
+      {issues.length > 0 && (
+        <ul className="mt-1.5 space-y-0.5">
+          {issues.map((c) => <li key={c.name}>{c.critical ? "⛔" : "⚠️"} <span className="font-medium">{humanize(c.name)}</span>: {c.evidence}</li>)}
+        </ul>
+      )}
+      {check.suggestions.length > 0 && <p className="mt-1 text-muted-foreground">Tip: {check.suggestions[0]}</p>}
+      <p className="mt-1 text-[10px] text-muted-foreground">Advice from automated checks; you decide what to send.</p>
+    </div>
   );
 }

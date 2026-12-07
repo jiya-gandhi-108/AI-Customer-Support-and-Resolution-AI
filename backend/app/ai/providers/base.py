@@ -29,6 +29,7 @@ class ReplyRequest:
     facts: list[str] = field(default_factory=list)  # verified statements from tools
     sources: list[dict] = field(default_factory=list)  # [{"title", "section", "excerpt"}] from the knowledge base
     also_handing_off: bool = False
+    sentiment: str | None = None  # negative / highly_frustrated -> acknowledge the trouble first
 
 
 class LLMProvider(Protocol):

@@ -20,7 +20,7 @@ import { humanize, relativeTime } from "@/lib/format";
 import { useRealtime } from "@/lib/realtime";
 import type { AISettings, ExecutionBrief, Page, ToolInfo } from "@/lib/types";
 
-const CURRENT_PHASE = 4;
+const CURRENT_PHASE = 5;
 
 function Thresholds({ settings }: { settings: AISettings }) {
   const { can } = useSession();

@@ -7,6 +7,7 @@ from app.api.routes import (
     customers,
     health,
     knowledge,
+    quality,
     search,
     stream,
     tickets,
@@ -26,3 +27,4 @@ api_router.include_router(stream.router)
 api_router.include_router(ai.router)
 api_router.include_router(knowledge.router)
 api_router.include_router(tools.router)
+api_router.include_router(quality.router)

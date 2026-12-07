@@ -12,7 +12,7 @@ import { useSession } from "@/lib/auth";
 import { useRealtime } from "@/lib/realtime";
 import type { Approval } from "@/lib/types";
 
-/** Pending approval requests for a conversation (full approval queue arrives in Phase 5). */
+/** Pending approval requests for this conversation. The workspace-wide queue lives at /approvals. */
 export function ApprovalsPanel({ conversationId }: { conversationId: string }) {
   const { can } = useSession();
   const qc = useQueryClient();
@@ -27,7 +27,7 @@ export function ApprovalsPanel({ conversationId }: { conversationId: string }) {
   const decide = useMutation({
     mutationFn: ({ id, action }: { id: string; action: "approve" | "reject" }) =>
       api(`/approvals/${id}/${action}`, { method: "POST", body: { note: note || null } }),
-    onSuccess: (_d, v) => { setNote(""); qc.invalidateQueries({ queryKey: ["approvals"] }); qc.invalidateQueries({ queryKey: ["conversations"] }); toast.success(v.action === "approve" ? "Approved and executed" : "Rejected"); },
+    onSuccess: (_d, v) => { setNote(""); qc.invalidateQueries({ queryKey: ["approvals"] }); qc.invalidateQueries({ queryKey: ["conversations"] }); toast.success(v.action === "approve" ? "Approved and done; the customer gets an update" : "Rejected; reply to explain the outcome"); qc.invalidateQueries({ queryKey: ["copilot"] }); },
     onError: (e) => toast.error(errorMessage(e)),
   });
   if (!q.data?.length) return null;

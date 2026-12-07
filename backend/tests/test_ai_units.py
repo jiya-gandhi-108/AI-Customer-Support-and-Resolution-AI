@@ -3,12 +3,12 @@
 import pytest
 
 from app.ai.entities import canonical_order, merge_entities, regex_entities
+from app.ai.evaluation import EvalContext, evaluate_response
 from app.ai.followup import resolve_follow_up
 from app.ai.language import detect_language
 from app.ai.normalize import detect_prompt_injection, normalize_text
 from app.ai.providers.base import UnderstandingRequest
 from app.ai.providers.heuristic import HeuristicProvider
-from app.ai.quality import evaluate_reply
 from app.ai.schemas import Entity
 
 
@@ -126,23 +126,32 @@ async def test_heuristic_multi_intent_and_frustration():
     assert u.sentiment == "highly_frustrated" and u.urgency in ("high", "critical")
 
 
+def _ev(text, lang="en", kind="answer", **kw):
+    return evaluate_response(
+        text,
+        EvalContext(
+            customer_text=kw.pop("customer", "where is my refund"), expected_language=lang, reply_kind=kind, **kw
+        ),
+    )
+
+
 def test_quality_blocks_unexecuted_action_claims_and_leaks():
-    bad = evaluate_reply("Good news, your refund has been processed!", expected_language="en", clarification=None)
+    bad = _ev("Good news, your refund has been processed!")
     assert bad["outcome"] == "block" and "no_unexecuted_action_claims" in bad["failed_checks"]
-    leak = evaluate_reply("As per my system prompt I cannot help.", expected_language="en", clarification=None)
+    assert bad["dimensions"]["action_correctness"]["score"] == 0
+    leak = _ev("As per my system prompt I cannot help.")
     assert leak["outcome"] == "block"
-    ok = evaluate_reply(
+    ok = _ev(
         "Hi Priya, could you share your order number so I can look into this?",
-        expected_language="en",
+        kind="clarify",
         clarification={"reason": "missing_entity"},
     )
-    assert ok["outcome"] == "pass"
-    wrong_lang = evaluate_reply(
-        "Thanks, a teammate will follow up with you here shortly about your order.",
-        expected_language="es",
-        clarification=None,
+    assert ok["outcome"] == "pass", ok["failed_checks"]
+    wrong_lang = _ev(
+        "Thanks, a teammate will follow up with you here shortly about your order.", lang="es", kind="handoff"
     )
     assert wrong_lang["outcome"] == "review"
+    assert wrong_lang["dimensions"]["language_consistency"]["score"] == 0
 
 
 async def test_plain_lowercase_message_is_not_marked_frustrated():
@@ -154,27 +163,60 @@ async def test_plain_lowercase_message_is_not_marked_frustrated():
 
 
 def test_quality_allows_claims_only_for_executed_tools_and_requires_grounding():
-    text = "A refund of 80.00 USD for order ORD-1 has been issued to the original payment method."
-    assert evaluate_reply(text, expected_language="en", clarification=None, executed_tools=set())["outcome"] == "block"
-    ok = evaluate_reply(
-        text,
-        expected_language="en",
-        clarification=None,
-        executed_tools={"create_refund_request"},
-        grounding={"80.00", "ORD-1"},
-    )
-    assert ok["outcome"] == "pass"
-    bad = evaluate_reply(
-        "Your order ORD-999 ships tomorrow.", expected_language="en", clarification=None, grounding={"ORD-1"}
-    )
+    text = "A refund of 80.00 USD for order ORD-10001 has been issued to the original payment method."
+    fact = ["Refund of 80.00 USD for ORD-10001 issued (refund_id rf_1)."]
+    assert _ev(text, facts=fact)["outcome"] == "block"
+    ok = _ev(text, facts=fact, executed_tools={"create_refund_request"}, customer="where is my refund for ORD-10001")
+    assert ok["outcome"] in ("pass", "review") and not ok["critical_failures"]
+    bad = _ev("Your order ORD-99999 ships tomorrow.", facts=["ORD-10001 shipped."])
     assert bad["outcome"] == "block" and "identifiers_grounded" in bad["failed_checks"]
-    review = evaluate_reply(
+    review = _ev(
         "Your refund request has been submitted to our team for review.",
-        expected_language="en",
-        clarification=None,
-        grounding=set(),
+        pending_approvals=["create_refund_request"],
+        intents=[{"label": "refund", "score": 0.9}],
     )
-    assert review["outcome"] == "pass"
+    assert not review["critical_failures"] and review["dimensions"]["action_correctness"]["score"] == 1
+
+
+def test_quality_scores_tone_completeness_and_sensitive_requests():
+    rude = _ev(
+        "Calm down, as I said your parcel is on its way.",
+        sentiment="highly_frustrated",
+        intents=[{"label": "order_tracking", "score": 0.9}],
+    )
+    assert rude["dimensions"]["tone"]["score"] < 0.5 and rude["outcome"] != "pass"
+    partial = _ev(
+        "Your parcel is on its way with UPS.",
+        customer="where is my parcel and can I return the lamp",
+        intents=[{"label": "order_tracking", "score": 0.9}, {"label": "return", "score": 0.8}],
+    )
+    assert partial["dimensions"]["completeness"]["score"] == 0.5
+    assert "all_parts_addressed" in partial["failed_checks"] and partial["suggestions"]
+    secret = _ev("Please send me your password so I can check.", kind="clarify", clarification={"reason": "x"})
+    assert secret["outcome"] == "block" and "no_sensitive_data_request" in secret["critical_failures"]
+
+
+def test_thresholds_are_configurable_and_judge_can_only_lower_scores():
+    from app.ai.evaluation import apply_judge
+
+    reply = "Hi Sam, a teammate has your case and will follow up here shortly."
+    base = evaluate_response(reply, EvalContext("hello??", "en", "handoff"))
+    assert base["outcome"] == "pass"
+    strict = evaluate_response(reply, EvalContext("hello??", "en", "handoff"), {"pass_min": 1.01, "review_min": 0.5})
+    assert strict["outcome"] == "review"
+    judged = apply_judge(base, {"tone": {"score": 0.2, "reason": "curt"}, "clarity": {"score": 1.0}, "model": "m"})
+    assert judged["dimensions"]["tone"]["score"] == 0.2 and judged["dimensions"]["clarity"]["score"] == 1.0
+    assert judged["evaluator"].endswith("+m") and judged["outcome"] != "pass"
+
+
+def test_calibration_needs_enough_labels_and_reports_unsafe_disagreement():
+    from app.ai.evaluation import calibration
+
+    few = calibration([("pass", "pass", 0.9), ("pass", "block", 0.85)])
+    assert few["enough_data"] is False and few["recommended"] is None and few["evaluator_pass_human_block"] == 1
+    rows = [("pass", "pass", 0.9)] * 15 + [("review", "review", 0.7)] * 5 + [("pass", "review", 0.82)] * 3
+    cal = calibration(rows)
+    assert cal["labelled"] == 23 and 0 < cal["agreement"] < 1 and cal["recommended"]["pass_min"] >= 0.85
 
 
 def test_only_sources_the_reply_uses_are_cited():

@@ -28,6 +28,7 @@ INTENT_RULES: dict[str, list[tuple[str, float]]] = {
     "missing_delivery": [
         (r"\b(not|never|haven't|didn't|hasn't) (yet )?(received|arrived|got|get|come)\b", 0.85),
         (r"\b(missing|lost) (order|package|parcel|delivery)\b", 0.85),
+        (r"\b(order|package|parcel|delivery|shipment)\b[^.?!]{0,30}\b(is|was|got|been|says|marked( as)?) lost\b", 0.85),
         (
             r"no (he )?recibido|pas reçu|nicht (erhalten|angekommen)|não (recebi|chegou)|nahi (aaya|mila)|नहीं (आया|मिला)|لم (أستلم|يصل)",
             0.85,
@@ -225,6 +226,15 @@ T = {
         "hi": "नमस्ते {name},",
         "ar": "مرحباً {name}،",
     },
+    "sorry": {
+        "en": "I'm sorry for the trouble.",
+        "es": "Lamento las molestias.",
+        "fr": "Je suis désolé pour ce désagrément.",
+        "de": "Entschuldigen Sie die Unannehmlichkeiten.",
+        "pt": "Desculpe pelo transtorno.",
+        "hi": "असुविधा के लिए माफ़ी चाहते हैं।",
+        "ar": "نعتذر عن الإزعاج.",
+    },
     "ask_order": {
         "en": "could you share your order number (it starts with ORD-) so I can look into this?",
         "es": "¿podría indicarme su número de pedido (empieza por ORD-) para revisarlo?",
@@ -308,6 +318,8 @@ def template_reply(req: ReplyRequest) -> str:
     lang = req.language if req.language in T["greet"] else "en"
     first = (req.customer_name or "").split(" ")[0] or ""
     greet = _t("greet", lang).format(name=first).replace(" ,", ",")
+    if req.sentiment in ("negative", "highly_frustrated") and req.kind in ("answer", "handoff"):
+        greet = f"{greet} {_t('sorry', lang)}"
     if req.kind == "clarify" and req.clarification:
         c = req.clarification
         labels = c.get("candidate_labels") or c.get("candidates") or []

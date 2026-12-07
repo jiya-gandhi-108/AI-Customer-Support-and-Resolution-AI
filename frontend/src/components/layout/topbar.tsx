@@ -1,6 +1,7 @@
 "use client";
 
-import { Bell, Building2, Check, ChevronsUpDown, LogOut, Menu, Plus, Settings } from "lucide-react";
+import { NotificationsMenu } from "@/components/layout/notifications-menu";
+import { Building2, Check, ChevronsUpDown, LogOut, Menu, Plus, Settings } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -17,7 +18,6 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { EmptyState } from "@/components/ui/empty-state";
 import { Field, Input } from "@/components/ui/input";
 import { useToast } from "@/components/ui/toast";
 import { api, errorMessage } from "@/lib/api";
@@ -114,17 +114,7 @@ export function Topbar({ onOpenMobileNav }: { onOpenMobileNav: () => void }) {
         aria-label={live ? "Live updates connected" : "Live updates reconnecting"}
       />
 
-      <DropdownMenu>
-        <DropdownMenuTrigger asChild>
-          <Button variant="ghost" size="icon-sm" aria-label="Notifications">
-            <Bell />
-          </Button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent className="w-80 p-0">
-          <div className="border-b border-border px-4 py-3 text-sm font-semibold">Notifications</div>
-          <EmptyState icon={Bell} title="You're all caught up" description="SLA alerts, approvals and mentions appear here." className="py-8" />
-        </DropdownMenuContent>
-      </DropdownMenu>
+      <NotificationsMenu />
 
       <DropdownMenu>
         <DropdownMenuTrigger asChild>

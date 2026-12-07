@@ -4,7 +4,7 @@ import asyncio
 
 from app.ai.providers.base import LLMProvider, ProviderError, ReplyRequest, UnderstandingRequest
 from app.ai.providers.heuristic import HeuristicProvider
-from app.ai.schemas import GeneratedReply, ProviderMeta, Understanding
+from app.ai.schemas import GeneratedReply, JudgeVerdict, ProviderMeta, Understanding
 from app.core.config import get_settings
 from app.core.logging import get_logger
 
@@ -65,6 +65,20 @@ async def reply(req: ReplyRequest) -> tuple[GeneratedReply, ProviderMeta]:
         out, meta = await HeuristicProvider().reply(req)
         meta.fallback_reason = str(exc)
         return out, meta
+
+
+async def judge(customer_text: str, reply_text: str, language: str) -> tuple[JudgeVerdict | None, ProviderMeta | None]:
+    """LLM opinion on soft dimensions, or (None, None) when no judge is available. Failures never block a reply;
+    the deterministic checks still run and decide on their own."""
+    provider = primary_provider()
+    fn = getattr(provider, "judge", None)
+    if fn is None:
+        return None, None
+    try:
+        return await fn(customer_text, reply_text, language)
+    except ProviderError as exc:
+        log.warning("judge_failed", provider=provider.name, error=str(exc))
+        return None, None
 
 
 def estimate_cost(input_tokens: int, output_tokens: int) -> float | None:

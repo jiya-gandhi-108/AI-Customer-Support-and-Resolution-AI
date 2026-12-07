@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
-import { ModulePage } from "@/components/layout/module-page";
+import { QualityView } from "@/components/quality/quality-view";
 
 export const metadata: Metadata = { title: "AI Quality" };
 
 export default function Page() {
-  return <ModulePage href="/ai-quality" />;
+  return <QualityView />;
 }

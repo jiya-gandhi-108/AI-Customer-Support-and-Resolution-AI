@@ -2,9 +2,16 @@
 
 from pydantic import ValidationError
 
-from app.ai.prompts import REPLY_SYSTEM, UNDERSTAND_SYSTEM, reply_prompt, understanding_prompt
+from app.ai.prompts import (
+    JUDGE_SYSTEM,
+    REPLY_SYSTEM,
+    UNDERSTAND_SYSTEM,
+    judge_prompt,
+    reply_prompt,
+    understanding_prompt,
+)
 from app.ai.providers.base import ProviderError, ReplyRequest, UnderstandingRequest
-from app.ai.schemas import GeneratedReply, ProviderMeta, TokenUsage, Understanding
+from app.ai.schemas import GeneratedReply, JudgeVerdict, ProviderMeta, TokenUsage, Understanding
 
 
 class GeminiProvider:
@@ -70,3 +77,23 @@ class GeminiProvider:
         return GeneratedReply(text=text, language=req.language), ProviderMeta(
             provider=self.name, model=self.model, usage=self._usage(resp)
         )
+
+    async def judge(self, customer_text: str, reply_text: str, language: str) -> tuple[JudgeVerdict, ProviderMeta]:
+        from google.genai import types
+
+        try:
+            resp = await self._client.aio.models.generate_content(
+                model=self.model,
+                contents=judge_prompt(customer_text, reply_text, language),
+                config=types.GenerateContentConfig(
+                    system_instruction=JUDGE_SYSTEM,
+                    response_mime_type="application/json",
+                    response_schema=JudgeVerdict,
+                    temperature=0,
+                ),
+            )
+            parsed = getattr(resp, "parsed", None)
+            verdict = parsed if isinstance(parsed, JudgeVerdict) else JudgeVerdict.model_validate_json(resp.text or "")
+        except Exception as exc:
+            raise ProviderError(f"gemini judge failed: {type(exc).__name__}: {exc}") from exc
+        return verdict, ProviderMeta(provider=self.name, model=self.model, usage=self._usage(resp))

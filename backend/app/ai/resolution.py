@@ -9,12 +9,12 @@ import uuid
 from langchain_core.runnables import RunnableConfig
 
 import app.tools.definitions  # noqa: F401  (registers tools)
-from app.ai.facts import cited_sources, grounded_tokens, knowledge_excerpt, render_fact
+from app.ai.evaluation import EvalContext, apply_judge, evaluate_response
+from app.ai.facts import cited_sources, knowledge_excerpt, render_fact
 from app.ai.graph import GraphState, traced
 from app.ai.policy import NEEDS_ACTION
 from app.ai.providers import factory
 from app.ai.providers.base import ReplyRequest
-from app.ai.quality import evaluate_reply
 from app.core.config import get_settings
 from app.knowledge.retrieval import _terms, hybrid_search, is_relevant
 from app.models.enums import ToolCallStatus
@@ -399,6 +399,7 @@ async def response_generator(state: GraphState, config: RunnableConfig) -> dict:
         facts=facts,
         sources=sources if kind == "answer" else [],
         also_handing_off=action == "handoff" and bool(facts),
+        sentiment=state.get("sentiment"),
     )
     reply, meta = await factory.reply(req)
     cited = cited_sources(reply.text, req.sources)
@@ -425,29 +426,47 @@ async def response_generator(state: GraphState, config: RunnableConfig) -> dict:
 
 @traced("response_quality_evaluator")
 async def response_quality_evaluator(state: GraphState, config: RunnableConfig) -> dict:
+    """Nine-dimension evaluation. Deterministic checks decide; an LLM judge may only lower soft scores."""
     reply = state.get("reply")
     if not reply:
         return {"quality": None, "_status": "skipped", "_summary": "No reply to evaluate"}
-    executed = {r["tool"] for r in state.get("tool_results") or [] if r["status"] == "succeeded"}
-    evidence = (
-        " ".join(reply.get("facts", []))
-        + " "
-        + state["original_text"]
-        + " "
-        + " ".join(s["content"] for s in (state.get("retrieval") or {}).get("relevant", [])[:3])
-    )
+    u = state.get("understanding") or {}
+    results = state.get("tool_results") or []
     clar = state.get("clarification") or {}
-    evidence += " " + " ".join(clar.get("candidate_labels") or [])
-    result = evaluate_reply(
-        reply["text"],
+    settings = state.get("quality_settings") or {}
+    ctx = EvalContext(
+        customer_text=state["original_text"],
+        normalized_text=u.get("normalized_text") or "",
         expected_language=reply["language"],
-        executed_tools=executed,
+        reply_kind=reply.get("kind", "answer"),
+        intents=u.get("intents") or [],
+        sentiment=state.get("sentiment"),
         clarification=state.get("clarification"),
-        grounding=grounded_tokens(evidence),
+        executed_tools={r["tool"] for r in results if r["status"] == "succeeded"},
+        pending_approvals=[r["tool"] for r in results if r["status"] == "awaiting_approval"],
+        facts=reply.get("facts", []),
+        source_texts=[s["content"] for s in (state.get("retrieval") or {}).get("relevant", [])[:3]],
+        extra_grounding=" ".join(clar.get("candidate_labels") or []),
     )
+    result = evaluate_response(reply["text"], ctx, settings)
+    judge_meta = None
+    if settings.get("llm_judge", True) and not result["critical_failures"]:
+        verdict, judge_meta = await factory.judge(state["original_text"], reply["text"], reply["language"])
+        if verdict is not None:
+            j = verdict.model_dump()
+            j["model"] = judge_meta.model
+            result = apply_judge(result, j, settings)
+    trace = {"output": {k: v for k, v in result.items() if k != "draft"}}
+    if judge_meta is not None:
+        trace.update(
+            provider=judge_meta.provider,
+            model=judge_meta.model,
+            input_tokens=judge_meta.usage.input_tokens,
+            output_tokens=judge_meta.usage.output_tokens,
+        )
     return {
         "quality": result,
         "_summary": f"{result['outcome'].upper()} ({result['score']:.2f})"
         + (f" — failed: {', '.join(result['failed_checks'])}" if result["failed_checks"] else ""),
-        "_trace": {"output": result},
+        "_trace": trace,
     }

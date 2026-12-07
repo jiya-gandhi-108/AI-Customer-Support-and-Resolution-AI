@@ -12,6 +12,7 @@ from decimal import Decimal
 from langchain_core.runnables import RunnableConfig
 from sqlalchemy import func, select
 
+from app.ai.evaluation import DEFAULT_QUALITY
 from app.ai.graph import GRAPH_VERSION, GraphState, build_graph, handoff_summary, traced
 from app.ai.policy import DEFAULT_THRESHOLDS, PRIORITY_RANK
 from app.ai.providers.factory import estimate_cost
@@ -27,6 +28,7 @@ from app.models import (
     Message,
     Order,
     Organization,
+    ResponseQualityScore,
     SupportedLanguage,
     Ticket,
     TicketEvent,
@@ -38,6 +40,7 @@ from app.models.enums import (
     HandlingMode,
     MessageSender,
     Priority,
+    QualityOutcome,
     Sentiment,
     TicketStatus,
     TraceStatus,
@@ -54,6 +57,7 @@ def ai_settings(org: Organization) -> dict:
     return {
         "thresholds": {**DEFAULT_THRESHOLDS, **ai.get("thresholds", {})},
         "analyze_in_human_mode": ai.get("analyze_in_human_mode", True),
+        "quality": {**DEFAULT_QUALITY, **ai.get("quality", {})},
     }
 
 
@@ -140,6 +144,7 @@ async def _load(organization_id: uuid.UUID, conversation_id: uuid.UUID, message_
             "workspace_default_language": org.default_language,
             "enabled_languages": list(langs) or [org.default_language],
             "thresholds": settings["thresholds"],
+            "quality_settings": settings["quality"],
             "history": history,
             "pending_question": conv.pending_question,
             "entity_memory": conv.entity_memory or {},
@@ -248,7 +253,14 @@ def make_persister(execution_id: uuid.UUID):
             else:
                 conv.pending_question = None
 
-            send = plan.get("send_mode") == "send" and reply and quality.get("outcome") == "pass"
+            review_action = (state.get("quality_settings") or {}).get("review_action", "hold")
+            send = (
+                plan.get("send_mode") == "send"
+                and reply
+                and (
+                    quality.get("outcome") == "pass" or (quality.get("outcome") == "review" and review_action == "send")
+                )
+            )
             if send:
                 ai_msg = Message(
                     organization_id=org_id,
@@ -261,6 +273,7 @@ def make_persister(execution_id: uuid.UUID):
                         "kind": reply["kind"],
                         "sources": reply.get("sources", []),
                         "tools": [{"tool": r["tool"], "status": r["status"]} for r in state.get("tool_results") or []],
+                        "quality": {"outcome": quality.get("outcome"), "score": quality.get("score")},
                     },
                     execution_id=execution_id,
                 )
@@ -271,13 +284,32 @@ def make_persister(execution_id: uuid.UUID):
                 conv.last_message_at = now
                 changes.append("ai reply sent")
 
+            if reply and quality:
+                db.add(
+                    ResponseQualityScore(
+                        organization_id=org_id,
+                        execution_id=execution_id,
+                        message_id=sent_message_id,
+                        conversation_id=conv.id,
+                        draft_text=reply["text"],
+                        overall_score=quality["score"],
+                        dimensions=quality["dimensions"],
+                        deterministic_checks=quality["checks"],
+                        failed_checks=quality["failed_checks"],
+                        suggestions=quality.get("suggestions", []),
+                        outcome=QualityOutcome(quality["outcome"]),
+                        thresholds=quality.get("thresholds", {}),
+                        evaluator_model=quality.get("evaluator"),
+                    )
+                )
+
             ticket = await db.scalar(
                 select(Ticket).where(
                     Ticket.organization_id == org_id, Ticket.conversation_id == conv.id, Ticket.merged_into_id.is_(None)
                 )
             )
             is_ai_mode = conv.handling_mode == HandlingMode.AI
-            blocked = plan.get("send_mode") == "send" and reply and quality.get("outcome") in ("review", "block")
+            blocked = plan.get("send_mode") == "send" and reply and not send
             if is_ai_mode and (plan.get("action") == "handoff" or blocked):
                 reason = plan.get("reason") if not blocked else f"AI reply held for review ({quality.get('outcome')})"
                 summary = handoff_summary(state)

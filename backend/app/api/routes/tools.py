@@ -13,6 +13,7 @@ from app.db.session import get_db
 from app.models import ApprovalRequest, Conversation, ToolCall
 from app.models.enums import ApprovalStatus, ToolCallStatus
 from app.services import realtime
+from app.services.approvals import after_approved, after_rejected
 from app.services.audit import record_audit
 from app.tools.registry import REGISTRY, ToolContext, ToolDenied, execute_tool, run_approved
 
@@ -244,6 +245,8 @@ async def approve(
     )
     if out.status != ToolCallStatus.SUCCEEDED:
         raise AppError(502, "execution_failed", f"Approved, but the action failed: {out.error}")
+    follow = await after_approved(db, ctx.organization, a, call, out.result)
+    a.evidence = {**(a.evidence or {}), "follow_up": follow}
     await realtime.publish(
         ctx.organization_id,
         "approval.decided",
@@ -269,6 +272,7 @@ async def reject(
         body.note,
     )
     call.status, call.error = ToolCallStatus.BLOCKED, f"rejected: {body.note}"
+    await after_rejected(db, ctx.organization, a, call, ctx.user.full_name or ctx.user.email)
     await record_audit(
         db,
         organization_id=ctx.organization_id,

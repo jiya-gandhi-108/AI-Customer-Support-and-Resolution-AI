@@ -1,6 +1,7 @@
 import uuid
 from datetime import datetime
 from decimal import Decimal
+from typing import Literal
 
 from fastapi import APIRouter, BackgroundTasks, Depends, Query, status
 from pydantic import BaseModel, Field
@@ -8,6 +9,8 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm.attributes import flag_modified
 
+from app.ai.copilot import check_draft, copilot_view
+from app.ai.evaluation import DEFAULT_QUALITY
 from app.ai.graph import GRAPH_VERSION
 from app.ai.policy import DEFAULT_THRESHOLDS
 from app.ai.providers.factory import provider_status
@@ -36,9 +39,13 @@ PIPELINE = [
     ("action_planner", "Deterministic plan: clarify / answer / act / await approval / hand off", 3),
     ("policy_validator", "Deterministic permission and policy checks", 3),
     ("tool_executor", "Run authorized tools; Copilot/Human modes only suggest write actions", 4),
-    ("human_approval", "Open approval requests for sensitive actions (review UI in Phase 5)", 4),
+    ("human_approval", "Open approval requests for sensitive actions; decided in the approvals queue", 4),
     ("response_generator", "Draft the reply in the customer's language", 3),
-    ("response_quality_evaluator", "Grounding + action-claim checks now; 9-dimension evaluator in Phase 5", 3),
+    (
+        "response_quality_evaluator",
+        "Nine-dimension scoring; deterministic vetoes, optional LLM judge → pass/review/block",
+        5,
+    ),
     ("conversation_persister", "Save annotations, memory, reply, hand-off", 3),
     ("audit_logger", "Record execution, traces and audit entry", 3),
 ]
@@ -214,6 +221,7 @@ async def get_execution(
 
 class AISettingsOut(BaseModel):
     thresholds: dict
+    quality: dict
     analyze_in_human_mode: bool
     provider: dict
     execution_mode: str
@@ -226,6 +234,10 @@ class AISettingsIn(BaseModel):
     language_min: float | None = Field(default=None, ge=0, le=1)
     max_clarifications: int | None = Field(default=None, ge=1, le=5)
     analyze_in_human_mode: bool | None = None
+    quality_pass_min: float | None = Field(default=None, ge=0, le=1)
+    quality_review_min: float | None = Field(default=None, ge=0, le=1)
+    quality_review_action: Literal["hold", "send"] | None = None
+    quality_llm_judge: bool | None = None
 
 
 @router.get("/ai/settings", response_model=AISettingsOut)
@@ -233,6 +245,7 @@ async def get_ai_settings(ctx: TenantContext = Depends(require("conversations:re
     s = ai_settings(ctx.organization)
     return AISettingsOut(
         thresholds=s["thresholds"],
+        quality=s["quality"],
         analyze_in_human_mode=s["analyze_in_human_mode"],
         provider=provider_status(),
         execution_mode=get_settings().ai_execution_mode,
@@ -254,6 +267,14 @@ async def update_ai_settings(
         if v is not None:
             thresholds[k] = v
     ai["thresholds"] = thresholds
+    quality = {**DEFAULT_QUALITY, **ai.get("quality", {})}
+    for k in ("pass_min", "review_min", "review_action", "llm_judge"):
+        v = getattr(body, f"quality_{k}")
+        if v is not None:
+            quality[k] = v
+    if quality["review_min"] > quality["pass_min"]:
+        raise bad_request("invalid_thresholds", "The review threshold can't be higher than the pass threshold")
+    ai["quality"] = quality
     if body.analyze_in_human_mode is not None:
         ai["analyze_in_human_mode"] = body.analyze_in_human_mode
     settings["ai"] = ai
@@ -268,3 +289,39 @@ async def update_ai_settings(
         data=body.model_dump(exclude_none=True),
     )
     return await get_ai_settings(ctx)
+
+
+@router.get("/conversations/{conv_id}/copilot")
+async def get_copilot(
+    conv_id: uuid.UUID,
+    ctx: TenantContext = Depends(require("conversations:read")),
+    db: AsyncSession = Depends(get_db),
+):
+    """Summary, suggested reply, articles, missing info, resolution and a note draft. All suggestions."""
+    conv = await _tenant_conv(db, ctx, conv_id)
+    return await copilot_view(db, conv)
+
+
+class DraftCheckIn(BaseModel):
+    text: str = Field(min_length=1, max_length=5000)
+
+
+@router.post("/conversations/{conv_id}/copilot/check")
+async def check_agent_draft(
+    conv_id: uuid.UUID,
+    body: DraftCheckIn,
+    ctx: TenantContext = Depends(require("conversations:reply")),
+    db: AsyncSession = Depends(get_db),
+):
+    """Policy compliance check for an agent's draft. Advice only; agents decide what to send."""
+    conv = await _tenant_conv(db, ctx, conv_id)
+    return await check_draft(db, ctx.organization, conv, body.text)
+
+
+async def _tenant_conv(db: AsyncSession, ctx: TenantContext, conv_id: uuid.UUID) -> Conversation:
+    conv = await db.scalar(
+        select(Conversation).where(Conversation.id == conv_id, Conversation.organization_id == ctx.organization_id)
+    )
+    if conv is None:
+        raise not_found("Conversation")
+    return conv

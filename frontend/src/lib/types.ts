@@ -101,6 +101,8 @@ export type MessageAnnotations = {
   provider?: string | null; test_channel?: boolean; seeded_demo?: boolean; kind?: string;
   sources?: { title: string; section: string; document_id: string }[];
   tools?: { tool: string; status: string }[];
+  quality?: { outcome: QualityOutcome; score: number };
+  approval_id?: string;
 };
 export type HandoffSummary = {
   issue: string; intents: string[]; entities: { type: string; normalized: string; verified: boolean; reason: string | null }[];
@@ -122,8 +124,10 @@ export type TraceStep = {
 export type ExecutionDetail = ExecutionBrief & {
   graph_version: string; summary: Record<string, unknown>; error: string | null; traces: TraceStep[]; debug: boolean;
 };
+export type QualitySettings = { pass_min: number; review_min: number; review_action: "hold" | "send"; llm_judge: boolean };
 export type AISettings = {
   thresholds: { intent_min: number; language_min: number; max_clarifications: number };
+  quality: QualitySettings;
   analyze_in_human_mode: boolean;
   provider: { provider: string; configured: boolean; model: string; fallback: string; pricing_configured: boolean };
   execution_mode: string; graph_version: string; pipeline: { node: string; description: string; phase: number }[];
@@ -156,4 +160,43 @@ export type Approval = {
   action_summary: string; risk_level: string; required_permission: string; evidence: Record<string, unknown>;
   status: string; decided_by_id: string | null; decided_at: string | null; decision_note: string | null;
   created_at: string; expires_at: string | null;
+};
+
+export type QualityOutcome = "pass" | "review" | "block";
+export type QualityDimension = { label: string; score: number; passed: boolean; evidence: string };
+export type QualityCheck = { name: string; dimension: string; passed: boolean; evidence: string; critical: boolean };
+export type QualityScore = {
+  id: string; created_at: string; execution_id: string | null; message_id: string | null; conversation_id: string | null;
+  customer_name: string | null; draft_text: string; overall_score: number; outcome: QualityOutcome;
+  dimensions: Record<string, QualityDimension>; deterministic_checks: QualityCheck[]; failed_checks: string[];
+  suggestions: string[]; thresholds: { pass_min?: number; review_min?: number }; evaluator_model: string | null;
+  sent: boolean; human_label: QualityOutcome | null; human_reviewer_id: string | null;
+};
+export type QualitySummary = {
+  days: number; evaluated: number; average_score: number | null; outcomes: Record<QualityOutcome, number>; sent: number;
+  dimensions: { key: string; label: string; average: number | null }[];
+  top_failed_checks: { check: string; count: number }[];
+  daily: { date: string; average: number; count: number }[]; labelled: number;
+};
+export type Calibration = {
+  labelled: number; agreement: number | null; evaluator_pass_human_block: number;
+  confusion: Record<QualityOutcome, Record<QualityOutcome, number>>;
+  recommended: { pass_min: number; accuracy: number } | null; enough_data: boolean;
+};
+export type DraftCheck = {
+  outcome: QualityOutcome; score: number; dimensions: Record<string, QualityDimension>; checks: QualityCheck[];
+  failed_checks: string[]; critical_failures: string[]; suggestions: string[];
+};
+export type CopilotView = {
+  conversation_id: string; execution_id: string | null; analysed_at: string | null; stale: boolean; analysed: boolean;
+  summary: { text: string | null; intents: string[]; sentiment: string | null; language: string | null };
+  suggested_reply: { text: string; origin: "copilot" | "held_draft"; quality?: { outcome: QualityOutcome; score: number; failed_checks: string[]; suggestions: string[] } } | null;
+  articles: { document_id: string; title: string; section: string; excerpt: string; score: number }[];
+  missing_information: { kind: string; detail: string; options: string[] }[];
+  resolution: {
+    recommended: string | null; reason: string | null; next_steps: string[];
+    suggested_actions: { tool: string; args: Record<string, unknown>; description: string; needs_approval: boolean }[];
+    pending_approvals: { id: string; summary: string }[]; facts: string[];
+  };
+  note_draft: string;
 };

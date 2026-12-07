@@ -51,6 +51,7 @@ class GraphState(TypedDict, total=False):
     workspace_default_language: str
     enabled_languages: list[str]
     thresholds: dict
+    quality_settings: dict
     history: list[dict]
     pending_question: dict | None
     entity_memory: dict

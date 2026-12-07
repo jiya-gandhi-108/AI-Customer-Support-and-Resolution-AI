@@ -73,6 +73,9 @@ class Hit:
         return d
 
 
+IDENTIFIER_PREFIXES = {"ord", "sub", "trk", "txn"}
+
+
 def is_relevant(hit: "Hit | dict") -> bool:
     """Single relevance rule used by the AI and the playground, so what agents test is what the AI does."""
     from app.core.config import get_settings
@@ -102,6 +105,8 @@ async def hybrid_search(
     terms = _terms(query)
     if not terms:
         return []
+    # Order numbers and other identifiers never appear in policies; they shouldn't count against coverage.
+    topic_terms = [t for t in terms if not any(c.isdigit() for c in t) and t not in IDENTIFIER_PREFIXES] or terms
     base_filters = [
         DocumentChunk.organization_id == organization_id,
         KnowledgeDocument.is_active.is_(True),
@@ -170,7 +175,7 @@ async def hybrid_search(
     hits = []
     for cid, did, heading, content, title, cat in details:
         lowered = f"{heading or ''} {content}".lower()
-        coverage = sum(1 for t in terms if t in lowered) / len(terms)
+        coverage = sum(1 for t in topic_terms if t in lowered) / len(topic_terms) if topic_terms else 0.0
         s, kscore = sem.get(cid, 0.0), kw.get(cid, 0.0)
         score = SEMANTIC_WEIGHT * s + KEYWORD_WEIGHT * kscore + COVERAGE_WEIGHT * coverage
         hits.append(

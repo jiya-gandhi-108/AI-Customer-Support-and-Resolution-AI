@@ -99,3 +99,18 @@ class PendingQuestion(BaseModel):
     candidates: list[str] = Field(default_factory=list)
     asked_at: str
     attempts: int = 1
+
+
+class JudgeScore(BaseModel):
+    score: float = Field(ge=0, le=1, description="0 = fails completely, 1 = excellent")
+    reason: str = Field(description="One short sentence citing the reply")
+
+
+class JudgeVerdict(BaseModel):
+    """Soft-dimension opinion from an LLM. Never used for authorization; it can only lower scores."""
+
+    relevance: JudgeScore
+    completeness: JudgeScore
+    clarity: JudgeScore
+    tone: JudgeScore
+    suggestions: list[str] = Field(default_factory=list, description="At most three concrete improvements")
