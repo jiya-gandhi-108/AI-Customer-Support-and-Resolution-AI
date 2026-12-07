@@ -88,6 +88,7 @@ export type Member = {
 };
 export type Language = {
   code: string; name: string; native_name: string; is_rtl: boolean; is_enabled: boolean; is_default: boolean;
+  offline_detection: boolean;
 };
 export type SearchHit = { kind: string; id: string; title: string; subtitle: string | null; href: string };
 
@@ -103,6 +104,7 @@ export type MessageAnnotations = {
   tools?: { tool: string; status: string }[];
   quality?: { outcome: QualityOutcome; score: number };
   approval_id?: string;
+  translations?: Record<string, { text: string; provider: string; model: string; at: string }>;
 };
 export type HandoffSummary = {
   issue: string; intents: string[]; entities: { type: string; normalized: string; verified: boolean; reason: string | null }[];
@@ -177,6 +179,7 @@ export type QualitySummary = {
   dimensions: { key: string; label: string; average: number | null }[];
   top_failed_checks: { check: string; count: number }[];
   daily: { date: string; average: number; count: number }[]; labelled: number;
+  by_language: { language: string; evaluated: number; average: number; pass_rate: number; language_mismatch: number }[];
 };
 export type Calibration = {
   labelled: number; agreement: number | null; evaluator_pass_human_block: number;
@@ -199,4 +202,27 @@ export type CopilotView = {
     pending_approvals: { id: string; summary: string }[]; facts: string[];
   };
   note_draft: string;
+};
+
+export type GapSignal = "no_retrieval" | "low_confidence" | "repeated_clarification" | "escalated_topic" | "unresolved" | "contradictory_docs";
+export type GapStatus = "open" | "drafting" | "in_review" | "resolved" | "dismissed";
+export type Gap = {
+  id: string; topic: string; status: GapStatus; signals: GapSignal[]; primary_signal: GapSignal; affected_conversations: number;
+  sample_questions: string[]; suggested_category: string | null; recommendation: string | null; avg_retrieval_score: number | null;
+  first_seen_at: string; last_seen_at: string; has_draft: boolean; published_at: string | null; published_document_id: string | null;
+  evidence: { conflicts?: { unit: string; values: Record<string, string[]> }[] };
+};
+export type GapDetail = Gap & {
+  draft_title: string | null; draft_content: string | null; draft_origin: "llm" | "template" | "human" | null; draft_placeholders: string[];
+  recent_events: { signal: GapSignal; question: string; language: string | null; conversation_id: string | null; retrieval_score: number | null; created_at: string }[];
+  impact: { window_days: number; before: number; after: number; days_since_publish: number; after_per_window: number; enough_time: boolean } | null;
+  events_by_language: Record<string, number>;
+};
+export type GapSummary = {
+  days: number; open_gaps: number; affected_conversations: number; signals: Record<GapSignal, number>; top_gaps: Gap[];
+  unanswered_questions: { question: string; count: number }[];
+  missing_categories: { category: string; gaps: number; conversations: number }[];
+  recommended_faqs: { gap_id: string; topic: string; question: string; conversations: number }[];
+  suggested_articles: { gap_id: string; topic: string; recommendation: string | null; conversations: number }[];
+  coverage: { answered: number; total: number; rate: number | null; daily: { date: string; answered: number; total: number; rate: number }[] };
 };

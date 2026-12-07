@@ -5,6 +5,7 @@ from app.api.routes import (
     auth,
     conversations,
     customers,
+    gaps,
     health,
     knowledge,
     quality,
@@ -25,6 +26,7 @@ api_router.include_router(conversations.router)
 api_router.include_router(search.router)
 api_router.include_router(stream.router)
 api_router.include_router(ai.router)
+api_router.include_router(gaps.router)
 api_router.include_router(knowledge.router)
 api_router.include_router(tools.router)
 api_router.include_router(quality.router)

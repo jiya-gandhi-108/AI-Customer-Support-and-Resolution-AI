@@ -21,7 +21,7 @@ function route(handlers: Record<string, unknown>) {
 
 const EMPTY_SUMMARY = {
   days: 30, evaluated: 0, average_score: null, outcomes: { pass: 0, review: 0, block: 0 }, sent: 0,
-  dimensions: [], top_failed_checks: [], daily: [], labelled: 0,
+  dimensions: [], top_failed_checks: [], daily: [], labelled: 0, by_language: [],
 };
 const SETTINGS = {
   thresholds: { intent_min: 0.5, language_min: 0.5, max_clarifications: 2 },

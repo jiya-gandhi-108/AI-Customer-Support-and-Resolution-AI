@@ -1,5 +1,5 @@
 import uuid
-from datetime import datetime
+from datetime import UTC, datetime
 from decimal import Decimal
 from typing import Literal
 
@@ -13,11 +13,12 @@ from app.ai.copilot import check_draft, copilot_view
 from app.ai.evaluation import DEFAULT_QUALITY
 from app.ai.graph import GRAPH_VERSION
 from app.ai.policy import DEFAULT_THRESHOLDS
+from app.ai.providers import factory
 from app.ai.providers.factory import provider_status
 from app.ai.runtime import ai_settings
 from app.api.deps import TenantContext, require
 from app.core.config import get_settings
-from app.core.errors import bad_request, not_found
+from app.core.errors import AppError, bad_request, not_found
 from app.db.session import get_db
 from app.models import AgentExecution, AgentTrace, Conversation, Message
 from app.models.enums import MessageSender
@@ -325,3 +326,38 @@ async def _tenant_conv(db: AsyncSession, ctx: TenantContext, conv_id: uuid.UUID)
     if conv is None:
         raise not_found("Conversation")
     return conv
+
+
+class TranslateIn(BaseModel):
+    target: str | None = Field(default=None, max_length=10, description="Defaults to the workspace language")
+
+
+@router.post("/conversations/{conv_id}/messages/{message_id}/translate")
+async def translate_message(
+    conv_id: uuid.UUID,
+    message_id: uuid.UUID,
+    body: TranslateIn,
+    ctx: TenantContext = Depends(require("conversations:read")),
+    db: AsyncSession = Depends(get_db),
+):
+    """Translate a message for agents. The original is never changed; translations are stored beside it."""
+    conv = await _tenant_conv(db, ctx, conv_id)
+    msg = await db.scalar(select(Message).where(Message.id == message_id, Message.conversation_id == conv.id))
+    if msg is None:
+        raise not_found("Message")
+    target = body.target or ctx.organization.default_language or "en"
+    ann = dict(msg.ai_annotations or {})
+    cached = (ann.get("translations") or {}).get(target)
+    if cached:
+        return {"target": target, **cached, "cached": True}
+    text, meta = await factory.translate(msg.edited_text or msg.original_text, target)
+    if text is None:
+        raise AppError(
+            503,
+            "translation_unavailable",
+            "Translation needs an AI model. Add a Gemini API key to enable it; the original message is unchanged.",
+        )
+    entry = {"text": text, "provider": meta.provider, "model": meta.model, "at": datetime.now(UTC).isoformat()}
+    ann["translations"] = {**(ann.get("translations") or {}), target: entry}
+    msg.ai_annotations = ann
+    return {"target": target, **entry, "cached": False}

@@ -3,6 +3,7 @@
 import { keepPreviousData, useMutation, useQuery } from "@tanstack/react-query";
 import { BookOpen, FilePlus2, MessageSquarePlus, Search } from "lucide-react";
 import { useState } from "react";
+import { GapsView } from "@/components/knowledge/gaps-view";
 import { DocumentDialog, FAQDialog, StatusBadge, UploadDialog } from "@/components/knowledge/knowledge-dialogs";
 import { PageHeader } from "@/components/layout/page-header";
 import { Badge } from "@/components/ui/badge";
@@ -18,7 +19,7 @@ import { api, errorMessage } from "@/lib/api";
 import { useSession } from "@/lib/auth";
 import { humanize, relativeTime } from "@/lib/format";
 import { useRealtime } from "@/lib/realtime";
-import type { KnowledgeDoc, KnowledgeStats, Page, SearchResult } from "@/lib/types";
+import type { Gap, KnowledgeDoc, KnowledgeStats, Page, SearchResult } from "@/lib/types";
 import { useQueryClient } from "@tanstack/react-query";
 
 function Playground() {
@@ -83,17 +84,29 @@ export function KnowledgeView() {
   useRealtime((e) => { if (e.event === "knowledge.updated") qc.invalidateQueries({ queryKey: ["knowledge"] }); });
   const s = stats.data;
   const items = docs.data?.items ?? [];
+  const [tab, setTab] = useState<"documents" | "gaps">("documents");
+  const gapCount = useQuery({ queryKey: ["gaps", "list", { signal: "", status: "", page: 1 }], queryFn: () => api<Page<Gap>>("/knowledge/gaps", { query: { page: 1, page_size: 10 } }) });
 
   return (
     <>
       <PageHeader title="Knowledge Base" description="Documents the AI answers from. It never invents policies: no relevant source means a hand-off."
-        actions={can("knowledge:write") ? (
+        actions={can("knowledge:write") && tab === "documents" ? (
           <>
             <Button variant="secondary" onClick={() => setFaq(true)}><MessageSquarePlus />Add FAQ</Button>
             <Button onClick={() => setUploading(true)}><FilePlus2 />Upload</Button>
           </>
         ) : undefined} />
 
+      <div role="tablist" aria-label="Knowledge Base sections" className="mb-5 inline-flex rounded-md border border-border bg-surface-muted p-0.5">
+        {([["documents", "Documents"], ["gaps", "Knowledge gaps"]] as const).map(([k, label]) => (
+          <button key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)}
+            className={`rounded px-3 py-1 text-sm font-medium ${tab === k ? "bg-surface shadow-sm" : "text-muted-foreground hover:text-foreground"}`}>
+            {label}{k === "gaps" && !!gapCount.data?.total && <span className="ml-1.5 rounded-full bg-danger px-1.5 text-[10px] font-semibold text-white">{gapCount.data.total}</span>}
+          </button>
+        ))}
+      </div>
+
+      {tab === "gaps" ? <GapsView /> : <>
       <div className="mb-6 grid grid-cols-2 gap-4 lg:grid-cols-4">
         {[
           ["Indexed documents", s?.documents_by_status.indexed ?? 0],
@@ -164,6 +177,7 @@ export function KnowledgeView() {
           )}
         </div>
       </div>
+      </>}
       <UploadDialog open={uploading} onOpenChange={setUploading} />
       <FAQDialog open={faq} onOpenChange={setFaq} />
       <DocumentDialog id={openId} onClose={() => setOpenId(null)} />

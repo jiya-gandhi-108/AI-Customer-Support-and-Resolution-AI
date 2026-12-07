@@ -20,8 +20,9 @@ Built phase by phase. Every phase is tested before the next one starts.
 | 3 | AI understanding (typos, multi-intent, follow-ups, 7 languages), 16-node LangGraph, memory, clarify/hand-off, Copilot, traces, eval set | ✅ done |
 | 4 | Knowledge base (upload, FAQ, versions, playground), hybrid RAG with citations, 21-tool registry, policy-checked refunds/returns, approval gate, mock + REST commerce adapters | ✅ done |
 | 5 | Nine-dimension response quality engine (pass/review/block, thresholds, human calibration), approvals queue + follow-through, Copilot panel, draft policy check, AI Quality page | ✅ done |
-| 6 | Multilingual support + knowledge-gap detection | next |
-| 7–10 | Multilingual + knowledge gaps, SLA + automation, widget + integrations, analytics + audit, hardening + deploy | planned |
+| 6 | Knowledge-gap detection (6 signals, topic grouping, coverage trend, draft → approve → publish, impact tracking), reply-language switching, agent translations, add languages, per-language quality | ✅ done |
+| 7 | SLA prediction + automation rules | next |
+| 8–10 | Multilingual + knowledge gaps, SLA + automation, widget + integrations, analytics + audit, hardening + deploy | planned |
 
 Pages for modules that are not built yet say so plainly. They never show placeholder numbers.
 

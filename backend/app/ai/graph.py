@@ -31,6 +31,7 @@ from app.ai.policy import (
     REQUIRED_ENTITY,
     URGENCY_TO_PRIORITY,
     Clarification,
+    is_policy_question,
 )
 from app.ai.providers import factory
 from app.ai.providers.base import UnderstandingRequest
@@ -49,6 +50,8 @@ class GraphState(TypedDict, total=False):
     original_text: str
     handling_mode: str  # ai | copilot | human
     workspace_default_language: str
+    conversation_language: str | None
+    customer_preferred_language: str | None
     enabled_languages: list[str]
     thresholds: dict
     quality_settings: dict
@@ -239,6 +242,7 @@ async def intent_classifier(state: GraphState, config: RunnableConfig) -> dict:
             f"{o['order_number']} ({o['status']}, placed {o['placed_at'][:10]})"
             for o in state.get("customer_orders") or []
         ],
+        agent_language=state.get("workspace_default_language", "en"),
     )
     u, meta = await factory.understand(req)
     understanding = reconcile_understanding(
@@ -394,6 +398,9 @@ async def ambiguity_detector(state: GraphState, config: RunnableConfig) -> dict:
                     }
                     for t, v in remembered.items()
                 ]
+            elif not pending and is_policy_question(u.get("normalized_text") or state["original_text"]):
+                # A general policy question: answer from the knowledge base; no order number needed.
+                clar = None
             elif "order_id" in needed:
                 orders = state.get("customer_orders") or []
                 recent = orders[:4]

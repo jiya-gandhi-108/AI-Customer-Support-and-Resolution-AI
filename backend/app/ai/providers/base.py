@@ -15,6 +15,7 @@ class UnderstandingRequest:
     pending_question: dict | None = None
     entity_memory: dict = field(default_factory=dict)
     customer_orders: list[str] = field(default_factory=list)  # e.g. ["ORD-10482 (delivered, 2026-11-20)"]
+    agent_language: str = "en"  # internal summaries are written for agents in the workspace language
 
 
 @dataclass

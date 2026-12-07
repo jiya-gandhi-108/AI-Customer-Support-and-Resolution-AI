@@ -44,6 +44,9 @@ async def ingest_document(document_id: uuid.UUID) -> None:
     try:
         if dtype == DocumentType.FAQ:
             sections = faq_sections(text or "", title)
+        elif path is None and text:  # authored in the app (e.g. published from a knowledge gap)
+            data = text.encode()
+            sections = parse_document(dtype, data, title)
         else:
             data = await asyncio.to_thread(Path(path).read_bytes)
             sections = parse_document(dtype, data, title)

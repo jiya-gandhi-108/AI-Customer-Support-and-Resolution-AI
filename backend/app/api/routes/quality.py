@@ -16,7 +16,7 @@ from app.ai.evaluation import DIMENSION_LABELS, DIMENSIONS, calibration
 from app.api.deps import TenantContext, require
 from app.core.errors import not_found
 from app.db.session import get_db
-from app.models import Conversation, Customer, ResponseQualityScore
+from app.models import AgentExecution, Conversation, Customer, ResponseQualityScore
 from app.models.enums import QualityOutcome
 from app.schemas.common import Page
 from app.services.audit import record_audit
@@ -172,9 +172,31 @@ async def summary(
                 dim_n[d] += 1
         failed.update(r.failed_checks or [])
         daily[r.created_at.date().isoformat()].append(r.overall_score)
+    ex_ids = [r.execution_id for r in rows if r.execution_id]
+    reply_lang: dict = {}
+    if ex_ids:
+        for eid, summ in (
+            await db.execute(select(AgentExecution.id, AgentExecution.summary).where(AgentExecution.id.in_(ex_ids)))
+        ).all():
+            reply_lang[eid] = ((summ or {}).get("reply") or {}).get("language") or (summ or {}).get("language")
+    by_lang: dict[str, list] = defaultdict(list)
+    for r in rows:
+        by_lang[reply_lang.get(r.execution_id) or "unknown"].append(r)
     return {
         "days": days,
         "evaluated": n,
+        "by_language": [
+            {
+                "language": lang,
+                "evaluated": len(rs),
+                "average": round(sum(x.overall_score for x in rs) / len(rs), 3),
+                "pass_rate": round(sum(1 for x in rs if x.outcome == QualityOutcome.PASS) / len(rs), 3),
+                "language_mismatch": sum(
+                    1 for x in rs if not ((x.dimensions or {}).get("language_consistency") or {}).get("passed", True)
+                ),
+            }
+            for lang, rs in sorted(by_lang.items(), key=lambda kv: -len(kv[1]))
+        ],
         "average_score": round(sum(r.overall_score for r in rows) / n, 3) if n else None,
         "outcomes": {o.value: outcomes.get(o.value, 0) for o in QualityOutcome},
         "sent": sum(1 for r in rows if r.message_id is not None),

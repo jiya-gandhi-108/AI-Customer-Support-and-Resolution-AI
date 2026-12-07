@@ -82,6 +82,7 @@ function LanguagesCard() {
                     onChange={() => { const e = new Set(current.enabled); if (e.has(l.code)) e.delete(l.code); else e.add(l.code); setDraft({ ...current, enabled: e }); }} />
                   <label htmlFor={`lang-${l.code}`} className="flex-1 text-sm">{l.name} <span className="text-muted-foreground" dir={l.is_rtl ? "rtl" : undefined}>· {l.native_name}</span></label>
                   {l.is_rtl && <Badge>RTL</Badge>}
+                  {!l.offline_detection && <Badge title="The rule-based detector doesn't know this language; it's detected only when an AI model is configured.">Needs AI model</Badge>}
                   <label className="flex items-center gap-1.5 text-xs text-muted-foreground">
                     <input type="radio" name="default-lang" className="accent-accent" checked={current.default === l.code} disabled={!editable || !current.enabled.has(l.code)}
                       onChange={() => setDraft({ ...current, default: l.code })} /> Default
@@ -95,10 +96,35 @@ function LanguagesCard() {
                 <Button disabled={!draft || save.isPending || current.enabled.size === 0} onClick={() => save.mutate()}>Save languages</Button>
               </div>
             )}
+            {editable && <AddLanguage />}
           </>
         )}
       </CardContent>
     </Card>
+  );
+}
+
+function AddLanguage() {
+  const qc = useQueryClient();
+  const toast = useToast();
+  const [form, setForm] = useState({ code: "", name: "", native_name: "", is_rtl: false });
+  const add = useMutation({
+    mutationFn: () => api<Language>("/workspace/languages", { method: "POST", body: form }),
+    onSuccess: (l) => { qc.invalidateQueries({ queryKey: ["languages"] }); setForm({ code: "", name: "", native_name: "", is_rtl: false }); toast.success(`${l.name} added. Enable it above to use it.`); },
+    onError: (e) => toast.error(errorMessage(e)),
+  });
+  return (
+    <details className="mt-4 rounded-md border border-border p-3 text-sm">
+      <summary className="cursor-pointer font-medium">Add another language</summary>
+      <form className="mt-3 grid gap-3 sm:grid-cols-3" onSubmit={(e) => { e.preventDefault(); add.mutate(); }}>
+        <Field label="Code" htmlFor="nl-code" hint="BCP-47, e.g. it, ja, pt-BR"><Input id="nl-code" value={form.code} onChange={(e) => setForm({ ...form, code: e.target.value.trim() })} /></Field>
+        <Field label="Name" htmlFor="nl-name"><Input id="nl-name" placeholder="Italian" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} /></Field>
+        <Field label="Native name" htmlFor="nl-native"><Input id="nl-native" placeholder="Italiano" value={form.native_name} onChange={(e) => setForm({ ...form, native_name: e.target.value })} /></Field>
+        <label className="flex items-center gap-2 sm:col-span-2"><Checkbox checked={form.is_rtl} onChange={(e) => setForm({ ...form, is_rtl: e.target.checked })} />Written right to left</label>
+        <div className="flex justify-end"><Button type="submit" size="sm" disabled={!form.code || form.name.length < 2 || !form.native_name || add.isPending}>Add language</Button></div>
+      </form>
+      <p className="mt-2 text-xs text-muted-foreground">New languages start disabled. Without an AI model, only the initial seven are detected automatically.</p>
+    </details>
   );
 }
 

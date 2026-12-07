@@ -35,7 +35,7 @@ const MODES: { value: HandlingMode; label: string; hint: string }[] = [
 ];
 const EDIT_WINDOW_MS = 15 * 60 * 1000;
 
-function MessageBubble({ m, mine, customerName, onEdit, onTrace }: { m: Message; mine: boolean; customerName: string; onEdit?: () => void; onTrace: (id: string) => void }) {
+function MessageBubble({ m, mine, customerName, onEdit, onTrace, conversationId }: { m: Message; mine: boolean; customerName: string; onEdit?: () => void; onTrace: (id: string) => void; conversationId: string }) {
   const fromCustomer = m.sender_type === "customer";
   const text = m.edited_text ?? m.original_text;
   return (
@@ -54,6 +54,7 @@ function MessageBubble({ m, mine, customerName, onEdit, onTrace }: { m: Message;
         )}>
           {text}
         </div>
+        {fromCustomer && <Translation m={m} conversationId={conversationId} />}
         {fromCustomer && (
           <MessageAnnotationsView ann={m.ai_annotations as MessageAnnotations | null} normalized={m.normalized_text}
             original={m.original_text} onTrace={onTrace} />
@@ -76,6 +77,36 @@ function MessageBubble({ m, mine, customerName, onEdit, onTrace }: { m: Message;
           </p>
         )}
       </div>
+    </div>
+  );
+}
+
+/** Agent-side translation; the customer's original text is never changed. */
+function Translation({ m, conversationId }: { m: Message; conversationId: string }) {
+  const { workspace } = useSession();
+  const qc = useQueryClient();
+  const target = workspace?.default_language || "en";
+  const ann = m.ai_annotations as MessageAnnotations | null;
+  const existing = ann?.translations?.[target];
+  const [shown, setShown] = useState(false);
+  const t = useMutation({
+    mutationFn: () => api<{ text: string }>(`/conversations/${conversationId}/messages/${m.id}/translate`, { method: "POST", body: { target } }),
+    onSuccess: () => { setShown(true); qc.invalidateQueries({ queryKey: ["conversations", "detail", conversationId] }); },
+  });
+  if (!m.language || m.language === target) return null;
+  const text = existing?.text ?? t.data?.text;
+  return (
+    <div className="mt-1 text-[11px]">
+      {text && (shown || existing) ? (
+        <p className="max-w-full rounded-md bg-surface-muted px-2 py-1 text-xs text-foreground" dir="auto">
+          <span className="text-muted-foreground">{languageName(target)}: </span>{text}
+        </p>
+      ) : (
+        <button type="button" className="text-accent hover:underline disabled:opacity-50" disabled={t.isPending} onClick={() => t.mutate()}>
+          {t.isPending ? "Translating…" : `Translate to ${languageName(target)}`}
+        </button>
+      )}
+      {t.isError && <p className="mt-0.5 text-muted-foreground">{errorMessage(t.error)}</p>}
     </div>
   );
 }
@@ -292,7 +323,7 @@ export function ConversationPane({ id }: { id: string }) {
         )}
         {items.length === 0 && <EmptyState icon={MessageSquare} title="No messages yet" />}
         {items.map((it) => it.m ? (
-          <MessageBubble key={it.m.id} m={it.m} customerName={c.customer.name} onTrace={setTraceId}
+          <MessageBubble key={it.m.id} m={it.m} customerName={c.customer.name} onTrace={setTraceId} conversationId={c.id}
             mine={it.m.sender_type === "agent" && it.m.sender_user_id === user.id}
             onEdit={canReply && it.m.sender_user_id === user.id && now - new Date(it.m.created_at).getTime() < EDIT_WINDOW_MS ? () => setEditing(it.m!) : undefined} />
         ) : <NoteBubble key={it.n!.id} n={it.n!} />)}

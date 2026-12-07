@@ -355,15 +355,42 @@ def _facts(state: GraphState) -> list[str]:
     return facts
 
 
+def reply_language(state: GraphState) -> str:
+    """Customer's language, switching only on confident evidence.
+
+    A clearly-written message in a new language switches the reply language. Short or ambiguous messages ("ok",
+    "ORD-10482") keep the conversation's language, then the customer's preferred language, then the workspace
+    default. Only enabled languages are used.
+    """
+    enabled = state.get("enabled_languages") or [state.get("workspace_default_language", "en")]
+    default = state.get("workspace_default_language", "en")
+    u = state.get("understanding") or {}
+    detected = u.get("language")
+    guess = state.get("language_guess") or {}
+    words = len((state.get("original_text") or "").split())
+    llm = (state.get("provider") or {}).get("provider") not in (None, "heuristic")
+    confident = guess.get("confidence", 0) >= (state.get("thresholds") or {}).get("language_min", 0.5) or (
+        llm and words >= 3
+    )
+    for candidate in (
+        detected if confident else None,
+        state.get("conversation_language"),
+        state.get("customer_preferred_language"),
+        detected,
+        default,
+    ):
+        if candidate and candidate in enabled:
+            return candidate
+    return default
+
+
 @traced("response_generator")
 async def response_generator(state: GraphState, config: RunnableConfig) -> dict:
     plan = state.get("plan") or {}
     if plan.get("send_mode") == "none":
         return {"reply": None, "_status": "skipped", "_summary": "Human mode: no AI reply drafted"}
     u = state.get("understanding") or {}
-    lang = u.get("language") or state.get("workspace_default_language", "en")
-    if lang not in (state.get("enabled_languages") or [lang]):
-        lang = state.get("workspace_default_language", "en")
+    lang = reply_language(state)
     action = plan.get("action")
     kind = {
         "clarify": "clarify",

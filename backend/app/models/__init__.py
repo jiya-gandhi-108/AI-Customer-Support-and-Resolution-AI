@@ -9,7 +9,7 @@ from app.models.ai import (
     ToolCall,
 )
 from app.models.commerce import CommerceRequest, Customer, Order, Product, Subscription
-from app.models.knowledge import DocumentChunk, Embedding, KnowledgeDocument, KnowledgeGapRecord
+from app.models.knowledge import DocumentChunk, Embedding, KnowledgeDocument, KnowledgeGapEvent, KnowledgeGapRecord
 from app.models.ops import (
     AuditLog,
     AutomationExecution,
@@ -41,6 +41,7 @@ __all__ = [
     "Integration",
     "InternalNote",
     "KnowledgeDocument",
+    "KnowledgeGapEvent",
     "KnowledgeGapRecord",
     "Message",
     "Notification",

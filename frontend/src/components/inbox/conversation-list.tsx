@@ -2,7 +2,7 @@
 
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { Bot, Filter, Inbox, Search, X } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { CONVERSATION_STATUSES, PRIORITIES, PriorityBadge } from "@/components/support/badges";
 import { Avatar } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
@@ -37,6 +37,11 @@ export function ConversationList({ folder, onFolder, selectedId, onSelect, filte
 }) {
   const [showFilters, setShowFilters] = useState(false);
   const [search, setSearch] = useState(filters.q);
+  useEffect(() => {
+    if (search === filters.q) return;
+    const t = setTimeout(() => onFilters({ ...filters, q: search }), 400); // search as you type
+    return () => clearTimeout(t);
+  }, [search, filters, onFilters]);
   const { agents } = useAssignableAgents();
   const counts = useQuery({ queryKey: ["conversations", "counts"], queryFn: () => api<Record<string, number>>("/conversations/counts") });
   const query = {

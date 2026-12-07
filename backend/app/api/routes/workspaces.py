@@ -18,6 +18,8 @@ from app.schemas.auth import InviteIn, InviteOut, MemberOut, MemberUpdateIn, Wor
 from app.services.audit import record_audit
 from app.services.workspaces import create_workspace, list_user_workspaces
 
+OFFLINE_DETECTED = {"en", "hi", "es", "fr", "de", "pt", "ar"}  # what the rule-based detector recognises
+
 router = APIRouter(tags=["workspace"])
 
 ROLE_RANK = {
@@ -61,6 +63,14 @@ class LanguageOut(BaseModel):
     is_rtl: bool
     is_enabled: bool
     is_default: bool
+    offline_detection: bool = True  # False: only detected when an AI model is configured
+
+
+class LanguageAddIn(BaseModel):
+    code: str = Field(pattern=r"^[a-z]{2,3}(-[A-Z]{2})?$", description="BCP-47, e.g. it, ja, pt-BR")
+    name: str = Field(min_length=2, max_length=60)
+    native_name: str = Field(min_length=1, max_length=60)
+    is_rtl: bool = False
 
 
 class LanguagesUpdateIn(BaseModel):
@@ -148,7 +158,49 @@ async def list_languages(ctx: TenantContext = Depends(get_tenant), db: AsyncSess
         .where(SupportedLanguage.organization_id == ctx.organization_id)
         .order_by(SupportedLanguage.name)
     )
-    return [LanguageOut.model_validate(r, from_attributes=True) for r in rows]
+    return [_lang_out(r) for r in rows]
+
+
+def _lang_out(r: SupportedLanguage) -> LanguageOut:
+    out = LanguageOut.model_validate(r, from_attributes=True)
+    out.offline_detection = r.code.split("-")[0] in OFFLINE_DETECTED
+    return out
+
+
+@router.post("/workspace/languages", response_model=LanguageOut, status_code=status.HTTP_201_CREATED)
+async def add_language(
+    body: LanguageAddIn,
+    ctx: TenantContext = Depends(require("languages:manage")),
+    db: AsyncSession = Depends(get_db),
+):
+    """Add a language beyond the initial seven. It starts disabled; enable it like any other."""
+    exists = await db.scalar(
+        select(SupportedLanguage).where(
+            SupportedLanguage.organization_id == ctx.organization_id, SupportedLanguage.code == body.code
+        )
+    )
+    if exists:
+        raise conflict("language_exists", f"{body.code} is already configured")
+    row = SupportedLanguage(
+        organization_id=ctx.organization_id,
+        code=body.code,
+        name=body.name.strip(),
+        native_name=body.native_name.strip(),
+        is_rtl=body.is_rtl,
+        is_enabled=False,
+        is_default=False,
+    )
+    db.add(row)
+    await db.flush()
+    await record_audit(
+        db,
+        organization_id=ctx.organization_id,
+        actor_type="user",
+        actor_user_id=ctx.user_id,
+        action="languages.added",
+        data=body.model_dump(),
+    )
+    return _lang_out(row)
 
 
 @router.put("/workspace/languages", response_model=list[LanguageOut])
@@ -178,7 +230,7 @@ async def update_languages(
         action="languages.updated",
         data={"enabled": sorted(enabled), "default": body.default},
     )
-    return [LanguageOut.model_validate(r, from_attributes=True) for r in sorted(rows, key=lambda r: r.name)]
+    return [_lang_out(r) for r in sorted(rows, key=lambda r: r.name)]
 
 
 # ---------------------------------------------------------------- team

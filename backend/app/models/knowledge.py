@@ -128,3 +128,37 @@ class KnowledgeGapRecord(UUIDPk, Timestamps, TenantOwned, Base):
     # Before/after counts used to measure whether a published article reduced unresolved questions.
     unresolved_before: Mapped[int | None] = mapped_column(Integer)
     unresolved_after: Mapped[int | None] = mapped_column(Integer)
+    # e.g. contradictory documents: [{"unit": "days", "values": {"14": [doc ids], "30": [doc ids]}}]
+    evidence: Mapped[dict] = mapped_column(JSONB, default=dict, server_default="{}", nullable=False)
+    # Draft article under review. Nothing reaches the knowledge base until a person approves and publishes it.
+    draft_title: Mapped[str | None] = mapped_column(String(300))
+    draft_content: Mapped[str | None] = mapped_column(Text)
+    draft_origin: Mapped[str | None] = mapped_column(String(20))  # llm | template | human
+    draft_updated_by_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL")
+    )
+    published_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class KnowledgeGapEvent(UUIDPk, CreatedAt, TenantOwned, Base):
+    """One observation of a gap signal. Gaps are aggregates of these; trends and before/after impact use them."""
+
+    __tablename__ = "knowledge_gap_events"
+    __table_args__ = (
+        Index("ix_gap_events_org_created", "organization_id", "created_at"),
+        Index("ix_gap_events_gap_created", "gap_id", "created_at"),
+    )
+
+    gap_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("knowledge_gap_records.id", ondelete="CASCADE"), nullable=False
+    )
+    conversation_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("conversations.id", ondelete="SET NULL")
+    )
+    message_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
+    execution_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
+    signal: Mapped[GapSignal] = mapped_column(db_enum(GapSignal, "gap_signal"), nullable=False)
+    question: Mapped[str] = mapped_column(Text, nullable=False)
+    language: Mapped[str | None] = mapped_column(String(10))
+    intent: Mapped[str | None] = mapped_column(String(60))
+    retrieval_score: Mapped[float | None] = mapped_column(Float)

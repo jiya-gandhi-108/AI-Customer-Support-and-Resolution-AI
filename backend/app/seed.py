@@ -397,6 +397,111 @@ are given for the remaining days.
 FOLLOW_UPS = ["ok thx", "any update?", "yes that one", "same issue again", "I already sent the photos", "ok"]
 
 
+# Questions run through the real AI pipeline at seed time, so the Knowledge Gaps and AI Quality pages show what the
+# system actually did with them (no hand-written analytics). Some are answerable from the demo knowledge base, some
+# are deliberately not. (days_ago, language, text)
+DEMO_AI_QUESTIONS = [
+    (20, "en", "who pays for return shipping on international orders?"),
+    (19, "en", "do gift cards expire?"),
+    (18, "en", "do you price match if I find the lamp cheaper elsewhere?"),
+    (17, "en", "can I pick up my order from your store?"),
+    (16, "en", "do you offer gift wrapping?"),
+    (15, "en", "is there an assembly service for the walnut coffee table?"),
+    (14, "en", "how long is the warranty on the arc floor lamp?"),
+    (13, "en", "do gift cards ever expire or lose value?"),
+    (12, "es", "¿hacen igualación de precios si lo encuentro más barato?"),
+    (11, "en", "what does the lumen care plan cover?"),
+    (10, "en", "price match policy for cheaper offers from other stores?"),
+    (9, "en", "can I get assembly service for furniture I bought?"),
+    (8, "en", "how do I reset my smart hub?"),
+    (7, "en", "warranty length for floor lamps?"),
+    (6, "en", "do you ship to Canada?"),
+    (5, "en", "can I store pickup orders the same day?"),
+    (4, "en", "how long do refunds take to show up?"),
+    (3, "en", "gift card expiry date?"),
+    (2, "en", "do you price match?"),
+    (1, "en", "is assembly included with the coffee table?"),
+]
+
+
+async def _seed_ai_history(org_id, customer_ids: list, now: datetime) -> int:
+    """Run demo questions through the real pipeline, then date them across the last three weeks."""
+    from sqlalchemy import update
+
+    from app.ai.runtime import run_message
+    from app.models import AgentExecution, KnowledgeGapEvent, KnowledgeGapRecord, ResponseQualityScore
+
+    created = []
+    async with get_sessionmaker()() as db:
+        for i, (days_ago, lang, text_) in enumerate(DEMO_AI_QUESTIONS):
+            conv = Conversation(
+                organization_id=org_id,
+                is_demo=True,
+                customer_id=customer_ids[i % len(customer_ids)],
+                channel=Channel.WIDGET,
+                status=ConversationStatus.OPEN,
+                handling_mode=HandlingMode.AI,
+                priority=Priority.NORMAL,
+                subject=text_[:80].capitalize(),
+                language=lang,
+                created_at=now - timedelta(days=days_ago, hours=3),
+                last_message_at=now - timedelta(days=days_ago, hours=3),
+            )
+            db.add(conv)
+            await db.flush()
+            msg = Message(
+                organization_id=org_id,
+                conversation_id=conv.id,
+                sender_type=MessageSender.CUSTOMER,
+                original_text=text_,
+                created_at=now - timedelta(days=days_ago, hours=3),
+            )
+            db.add(msg)
+            await db.flush()
+            created.append((days_ago, conv.id, msg.id))
+        await db.commit()
+    for _, conv_id, msg_id in created:
+        await run_message(org_id, conv_id, msg_id)
+    # Date what the pipeline produced to when the question was asked (minutes later), for realistic trends.
+    async with get_sessionmaker()() as db:
+        for days_ago, conv_id, _ in created:
+            at = now - timedelta(days=days_ago, hours=3) + timedelta(minutes=1)
+            await db.execute(
+                update(AgentExecution)
+                .where(AgentExecution.conversation_id == conv_id)
+                .values(started_at=at, finished_at=at)
+            )
+            await db.execute(
+                update(KnowledgeGapEvent).where(KnowledgeGapEvent.conversation_id == conv_id).values(created_at=at)
+            )
+            await db.execute(
+                update(ResponseQualityScore)
+                .where(ResponseQualityScore.conversation_id == conv_id)
+                .values(created_at=at)
+            )
+            await db.execute(
+                update(Message)
+                .where(Message.conversation_id == conv_id, Message.sender_type != MessageSender.CUSTOMER)
+                .values(created_at=at)
+            )
+            await db.execute(update(Conversation).where(Conversation.id == conv_id).values(last_message_at=at))
+            await db.execute(update(Ticket).where(Ticket.conversation_id == conv_id).values(is_demo=True))
+        for gap in (
+            await db.scalars(select(KnowledgeGapRecord).where(KnowledgeGapRecord.organization_id == org_id))
+        ).all():
+            times = (
+                await db.execute(
+                    select(func.min(KnowledgeGapEvent.created_at), func.max(KnowledgeGapEvent.created_at)).where(
+                        KnowledgeGapEvent.gap_id == gap.id
+                    )
+                )
+            ).one()
+            if times[0]:
+                gap.first_seen_at, gap.last_seen_at = times
+        await db.commit()
+    return len(created)
+
+
 async def _clear_existing(db) -> None:
     orgs = (
         await db.scalars(
@@ -792,7 +897,9 @@ async def seed() -> dict:
         await db.commit()
         for did in doc_ids:  # index synchronously so the demo is ready immediately
             await ingest_document(did)
+        ai_runs = await _seed_ai_history(org.id, [c.id for c in customers[:12]], now)
         return {
+            "ai_questions_processed": ai_runs,
             "workspace_id": str(org.id),
             "knowledge_documents": len(doc_ids),
             "customers": len(customers),

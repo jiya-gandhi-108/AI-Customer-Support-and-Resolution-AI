@@ -3,11 +3,15 @@
 from pydantic import ValidationError
 
 from app.ai.prompts import (
+    DRAFT_SYSTEM,
     JUDGE_SYSTEM,
     REPLY_SYSTEM,
+    TRANSLATE_SYSTEM,
     UNDERSTAND_SYSTEM,
+    draft_prompt,
     judge_prompt,
     reply_prompt,
+    translate_prompt,
     understanding_prompt,
 )
 from app.ai.providers.base import ProviderError, ReplyRequest, UnderstandingRequest
@@ -97,3 +101,39 @@ class GeminiProvider:
         except Exception as exc:
             raise ProviderError(f"gemini judge failed: {type(exc).__name__}: {exc}") from exc
         return verdict, ProviderMeta(provider=self.name, model=self.model, usage=self._usage(resp))
+
+    async def draft_article(self, topic: str, questions: list[str], language: str) -> tuple[str, ProviderMeta]:
+        from google.genai import types
+
+        try:
+            resp = await self._client.aio.models.generate_content(
+                model=self.model,
+                contents=draft_prompt(topic, questions, language),
+                config=types.GenerateContentConfig(
+                    system_instruction=DRAFT_SYSTEM, temperature=0.2, max_output_tokens=900
+                ),
+            )
+        except Exception as exc:
+            raise ProviderError(f"gemini draft failed: {type(exc).__name__}: {exc}") from exc
+        text = (resp.text or "").strip()
+        if not text:
+            raise ProviderError("gemini returned an empty draft")
+        return text, ProviderMeta(provider=self.name, model=self.model, usage=self._usage(resp))
+
+    async def translate(self, text: str, target: str) -> tuple[str, ProviderMeta]:
+        from google.genai import types
+
+        try:
+            resp = await self._client.aio.models.generate_content(
+                model=self.model,
+                contents=translate_prompt(text, target),
+                config=types.GenerateContentConfig(
+                    system_instruction=TRANSLATE_SYSTEM, temperature=0, max_output_tokens=800
+                ),
+            )
+        except Exception as exc:
+            raise ProviderError(f"gemini translate failed: {type(exc).__name__}: {exc}") from exc
+        out = (resp.text or "").strip()
+        if not out:
+            raise ProviderError("gemini returned an empty translation")
+        return out, ProviderMeta(provider=self.name, model=self.model, usage=self._usage(resp))

@@ -81,6 +81,32 @@ async def judge(customer_text: str, reply_text: str, language: str) -> tuple[Jud
         return None, None
 
 
+async def draft_article(topic: str, questions: list[str], language: str) -> tuple[str | None, ProviderMeta | None]:
+    """LLM-drafted FAQ (with placeholders for facts), or (None, None) when no model is available."""
+    provider = primary_provider()
+    fn = getattr(provider, "draft_article", None)
+    if fn is None:
+        return None, None
+    try:
+        return await fn(topic, questions, language)
+    except ProviderError as exc:
+        log.warning("draft_failed", provider=provider.name, error=str(exc))
+        return None, None
+
+
+async def translate(text: str, target: str) -> tuple[str | None, ProviderMeta | None]:
+    """Model translation, or (None, None) when no model is configured. Never a fake or word-by-word translation."""
+    provider = primary_provider()
+    fn = getattr(provider, "translate", None)
+    if fn is None:
+        return None, None
+    try:
+        return await fn(text, target)
+    except ProviderError as exc:
+        log.warning("translate_failed", provider=provider.name, error=str(exc))
+        return None, None
+
+
 def estimate_cost(input_tokens: int, output_tokens: int) -> float | None:
     """Only when per-token prices are configured; otherwise unknown (never fabricated)."""
     s = get_settings()

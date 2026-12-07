@@ -4,6 +4,7 @@ Thresholds are per-workspace settings. Defaults are starting points to be replac
 labelled evaluation set (see eval/README.md) — they are not taken from the model's self-reported confidence.
 """
 
+import re
 from dataclasses import dataclass, field
 
 from app.models.enums import Intent, Priority
@@ -78,3 +79,24 @@ class Clarification:
 def bump_priority(current: Priority, proposed: Priority) -> Priority:
     """Automation may raise priority, never lower it."""
     return proposed if PRIORITY_RANK[proposed] > PRIORITY_RANK[current] else current
+
+
+# General policy questions ("how many days do I have to return an item?") are answered from the knowledge base
+# without asking for an order number first. A question about a specific purchase ("where is my order?") still asks.
+POLICY_CUES = re.compile(
+    r"\b(how (long|many|much|do|does)|what('s| is| are)|who (pays|covers)|what happens|policy|window|is there|"
+    r"are there|do you|can (i|you)|"
+    r"within|allowed|cuánto|cuántos|política|combien|politique|wie lange|richtlinie|quanto|política|कितने|नीति|كم)\b",
+    re.I,
+)
+SPECIFIC = re.compile(
+    r"\bmy (order|package|parcel|refund|payment|delivery|shipment)\b|\b(this|that) (order|package|parcel)\b|"
+    r"mi pedido|ma commande|meine bestellung|meu pedido|मेरा ऑर्डर|طلبي",
+    re.I,
+)
+QUESTION = re.compile(r"[?؟]\s*$|^(how|what|who|can|do|does|is|are|when|which|cuánto|combien|wie|quanto)\b", re.I)
+
+
+def is_policy_question(text: str) -> bool:
+    t = (text or "").strip()
+    return bool(QUESTION.search(t) and POLICY_CUES.search(t) and not SPECIFIC.search(t))

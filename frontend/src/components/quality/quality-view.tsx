@@ -19,7 +19,7 @@ import { Skeleton, TableSkeleton } from "@/components/ui/skeleton";
 import { useToast } from "@/components/ui/toast";
 import { api, errorMessage } from "@/lib/api";
 import { useSession } from "@/lib/auth";
-import { dateTime, humanize, relativeTime } from "@/lib/format";
+import { dateTime, humanize, languageName, relativeTime } from "@/lib/format";
 import { useRealtime } from "@/lib/realtime";
 import type { AISettings, Calibration, Page, QualityOutcome, QualityScore, QualitySummary } from "@/lib/types";
 
@@ -126,6 +126,30 @@ export function QualityView() {
             </CardContent>
           </Card>
         </div>
+      )}
+
+      {s && s.by_language.length > 0 && (
+        <Card className="mb-6">
+          <CardHeader><CardTitle>By reply language</CardTitle><CardDescription>Quality is tracked per language so weaker languages don&apos;t hide behind the average.</CardDescription></CardHeader>
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead className="border-b border-border bg-surface-muted/60 text-left text-xs font-medium text-muted-foreground">
+                <tr><th className="px-4 py-2">Language</th><th className="px-4 py-2 text-right">Drafts</th><th className="px-4 py-2 text-right">Average score</th><th className="px-4 py-2 text-right">Pass rate</th><th className="px-4 py-2 text-right">Wrong-language drafts</th></tr>
+              </thead>
+              <tbody className="divide-y divide-border tabular-nums">
+                {s.by_language.map((l) => (
+                  <tr key={l.language}>
+                    <td className="px-4 py-2">{l.language === "unknown" ? "Unknown" : languageName(l.language)}</td>
+                    <td className="px-4 py-2 text-right">{l.evaluated}</td>
+                    <td className="px-4 py-2 text-right">{pct(l.average)}</td>
+                    <td className="px-4 py-2 text-right">{Math.round(l.pass_rate * 100)}%</td>
+                    <td className="px-4 py-2 text-right">{l.language_mismatch}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </Card>
       )}
 
       <div className="mb-6 grid gap-6 xl:grid-cols-3">

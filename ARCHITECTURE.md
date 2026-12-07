@@ -180,6 +180,17 @@ customer message ─▶ (after commit) ─▶ run_message  [Redis lock per conve
 * **Copilot (Phase 5).** `GET /conversations/{id}/copilot` assembles summary, suggested reply, articles, missing
   info, recommended resolution (write actions only *suggested*), and a note draft. `POST …/copilot/check` runs an
   agent's draft through the deterministic checks as advice.
+* **Knowledge gaps (Phase 6).** After each execution, `app/knowledge/gaps.py` records signals as
+  `knowledge_gap_events`: no relevant source, weak match, repeated clarification, escalation, "that didn't help"
+  after an AI answer, and documents that state different numbers for the same thing. Events are grouped into
+  `knowledge_gap_records` by stemmed topic words. The dashboard shows top gaps, unanswered questions, missing
+  categories, FAQ/article suggestions and daily coverage (from executions). Drafts come from the real questions
+  (template, or Gemini with `[CONFIRM: …]` placeholders for every fact); publishing needs `knowledge:publish`, an
+  accuracy confirmation and no placeholders left. Impact = events in the 14 days before vs since publishing.
+* **Languages (Phase 6).** Reply language switches only on a confidently detected message; otherwise it stays with
+  the conversation's language, then the customer's preferred language, then the workspace default. Internal
+  summaries are written in the workspace language. Agents can translate a message on demand (model only; stored
+  beside the untouched original). Admins can add languages beyond the initial seven.
 * **Grounding.** Every identifier and amount in a reply must appear in tool facts or retrieved sources, action
   claims need a succeeded tool call, and only sources the reply actually draws on are cited.
   `pending_question` holds the one outstanding clarification, with candidates and an attempt count.
@@ -215,7 +226,8 @@ are recorded per node in `agent_traces`.
 | 3 | AI understanding + LangGraph + conversation memory | ✅ |
 | 4 | RAG, knowledge base, tool registry, mock commerce adapter | ✅ |
 | 5 | Approvals queue, Copilot, response quality scoring | ✅ |
-| 6 | Multilingual support, knowledge-gap detection | ⏳ |
+| 6 | Multilingual support, knowledge-gap detection | ✅ |
+| 7 | SLA prediction, automation | ⏳ |
 | 5 | Approvals, Copilot, response quality scoring | |
 | 6 | Multilingual, knowledge-gap detection | |
 | 7 | SLA engine, automation rules | |

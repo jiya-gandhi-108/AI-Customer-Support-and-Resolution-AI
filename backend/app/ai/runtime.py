@@ -142,6 +142,8 @@ async def _load(organization_id: uuid.UUID, conversation_id: uuid.UUID, message_
             "original_text": msg.original_text,
             "handling_mode": conv.handling_mode.value,
             "workspace_default_language": org.default_language,
+            "conversation_language": conv.language,
+            "customer_preferred_language": customer.preferred_language if customer else None,
             "enabled_languages": list(langs) or [org.default_language],
             "thresholds": settings["thresholds"],
             "quality_settings": settings["quality"],
@@ -546,6 +548,14 @@ def make_auditor(execution_id: uuid.UUID):
                 data={"outcome": ex.outcome, "reason": ex.outcome_reason, "provider": provider.get("provider")},
             )
             await db.commit()
+        try:  # knowledge-gap signals are best effort: they must never break a customer reply
+            from app.knowledge.gaps import record_gap_signals
+
+            async with get_sessionmaker()() as db:
+                if await record_gap_signals(db, state, execution_id):
+                    await db.commit()
+        except Exception as exc:  # noqa: BLE001
+            log.warning("gap_signals_failed", error=f"{type(exc).__name__}: {exc}")
         await realtime.publish(
             org_id,
             "ai.execution.completed",

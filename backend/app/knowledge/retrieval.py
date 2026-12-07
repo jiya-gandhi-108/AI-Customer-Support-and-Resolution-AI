@@ -73,6 +73,18 @@ class Hit:
         return d
 
 
+# Words that carry no topic in a support question.
+FILLER = {
+    "what", "how", "can", "could", "would", "will", "does", "did", "have", "has", "had", "please", "hello", "hey",
+    "thanks", "thank", "need", "want", "know", "tell", "there", "any", "still", "help", "about", "with", "this",
+    "that", "your", "yours", "mine", "when", "where", "which", "who", "why", "get", "got", "now", "just", "also",
+    "really", "very", "much", "many", "some", "should", "they", "them", "their", "from", "into", "for", "the", "you",
+    "hi", "ok", "okay", "pls", "plz", "do", "is", "are", "was", "were", "be", "it", "its", "if", "me", "we", "us",
+    "our", "an", "on", "in", "at", "by", "or", "not", "dont", "don't", "cant", "can't", "isn't", "im", "i'm",
+    "long", "take", "takes", "show", "ever", "same", "find", "found", "buy", "bought", "offer", "offers", "other",
+    "hacen", "hace", "para", "pour", "est", "les", "des", "une", "como", "qué", "que", "wie", "ist", "der", "die",
+}  # fmt: skip
+
 IDENTIFIER_PREFIXES = {"ord", "sub", "trk", "txn"}
 
 
@@ -106,7 +118,9 @@ async def hybrid_search(
     if not terms:
         return []
     # Order numbers and other identifiers never appear in policies; they shouldn't count against coverage.
-    topic_terms = [t for t in terms if not any(c.isdigit() for c in t) and t not in IDENTIFIER_PREFIXES] or terms
+    topic_terms = [
+        t for t in terms if not any(c.isdigit() for c in t) and t not in IDENTIFIER_PREFIXES and t not in FILLER
+    ] or terms
     base_filters = [
         DocumentChunk.organization_id == organization_id,
         KnowledgeDocument.is_active.is_(True),

@@ -315,10 +315,17 @@ def _t(key: str, lang: str) -> str:
 
 
 def template_reply(req: ReplyRequest) -> str:
+    text = _template_reply(req)
+    # After a full-sentence apology the next sentence must start with a capital ("… trouble. Thanks …").
+    return re.sub(r"([.!?।]\s+)([a-z])", lambda m: m.group(1) + m.group(2).upper(), text)
+
+
+def _template_reply(req: ReplyRequest) -> str:
     lang = req.language if req.language in T["greet"] else "en"
     first = (req.customer_name or "").split(" ")[0] or ""
     greet = _t("greet", lang).format(name=first).replace(" ,", ",")
-    if req.sentiment in ("negative", "highly_frustrated") and req.kind in ("answer", "handoff"):
+    apologised = req.sentiment in ("negative", "highly_frustrated") and req.kind in ("answer", "handoff")
+    if apologised:
         greet = f"{greet} {_t('sorry', lang)}"
     if req.kind == "clarify" and req.clarification:
         c = req.clarification
