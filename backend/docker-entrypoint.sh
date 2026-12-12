@@ -7,6 +7,8 @@ case "${1:-api}" in
     exec alembic upgrade head ;;
   api)
     if [ "${RUN_MIGRATIONS:-false}" = "true" ]; then alembic upgrade head; fi
+    # Hosts without a shell (e.g. Render free): create the demo workspace once, never reset it on restart.
+    if [ "${SEED_DEMO_IF_MISSING:-false}" = "true" ]; then python -m app.seed --if-missing || true; fi
     exec uvicorn app.main:app --host 0.0.0.0 --port 8000 --proxy-headers --forwarded-allow-ips="*" \
       --workers "${WEB_CONCURRENCY:-2}" ;;
   worker)

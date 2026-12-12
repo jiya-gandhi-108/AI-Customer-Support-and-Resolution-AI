@@ -1021,10 +1021,18 @@ async def counts() -> dict:
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--check", action="store_true")
+    parser.add_argument("--if-missing", action="store_true", help="Only create the demo workspace if there is none")
     args = parser.parse_args()
 
     async def run():
         try:
+            if args.if_missing:
+                async with get_sessionmaker()() as db:
+                    if await db.scalar(
+                        select(func.count()).select_from(Organization).where(Organization.is_demo.is_(True))
+                    ):
+                        print("Demo workspace already exists; not reseeding.")
+                        return
             print(await (counts() if args.check else seed()))
         finally:
             await dispose_engine()

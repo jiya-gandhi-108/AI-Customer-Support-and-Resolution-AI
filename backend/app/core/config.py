@@ -72,11 +72,22 @@ class Settings(BaseSettings):
     @field_validator("database_url")
     @classmethod
     def _asyncpg_url(cls, v: str) -> str:
-        """Managed databases hand out postgres:// URLs; the app needs the asyncpg driver form."""
+        """Managed databases (Render, Neon, Supabase) hand out libpq-style URLs. The app needs the asyncpg form:
+        postgresql+asyncpg:// and `ssl=require` instead of libpq-only options (sslmode, channel_binding)."""
+        from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
+
         for prefix in ("postgres://", "postgresql://"):
             if v.startswith(prefix):
-                return "postgresql+asyncpg://" + v[len(prefix) :]
-        return v
+                v = "postgresql+asyncpg://" + v[len(prefix) :]
+        parts = urlsplit(v)
+        if not parts.query:
+            return v
+        params = dict(parse_qsl(parts.query))
+        mode = params.pop("sslmode", None)
+        params.pop("channel_binding", None)
+        if mode and mode != "disable" and "ssl" not in params:
+            params["ssl"] = "require"
+        return urlunsplit(parts._replace(query=urlencode(params)))
 
     @field_validator("llm_price_input_per_m", "llm_price_output_per_m", "otel_exporter_otlp_endpoint", mode="before")
     @classmethod
