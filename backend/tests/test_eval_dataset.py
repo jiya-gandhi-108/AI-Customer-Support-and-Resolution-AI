@@ -3,7 +3,7 @@ from pathlib import Path
 
 from app.models.enums import Intent
 
-DATASET = Path(__file__).resolve().parents[1] / "app" / "evaluation" / "datasets" / "understanding_v1.jsonl"
+DATASET = Path(__file__).resolve().parents[1] / "app" / "evaluation" / "datasets" / "understanding_v2.jsonl"
 CATEGORIES = {
     "clean",
     "minor_typo",
@@ -22,7 +22,7 @@ CATEGORIES = {
 
 def test_dataset_is_well_formed_and_covers_required_categories():
     rows = [json.loads(line) for line in DATASET.read_text(encoding="utf-8").splitlines() if line.strip()]
-    assert len(rows) >= 120
+    assert len(rows) >= 200
     assert len({r["id"] for r in rows}) == len(rows)
     assert {r["category"] for r in rows} == CATEGORIES
     valid = {i.value for i in Intent}

@@ -53,6 +53,8 @@ class Settings(BaseSettings):
     # Knowledge base
     storage_dir: str = "storage"
     max_upload_mb: int = 15
+    # Integrations may only reach public hosts unless explicitly allowed (self-hosted private order systems).
+    allow_private_integration_hosts: bool = False
     chunk_target_tokens: int = 350
     chunk_overlap_tokens: int = 50
     retrieval_min_score: float = 0.25  # fused relevance below this counts as "no relevant knowledge"
@@ -66,6 +68,15 @@ class Settings(BaseSettings):
 
     # Demo mode exposes a read-mostly demo workspace for prospects.
     demo_mode: bool = False
+
+    @field_validator("database_url")
+    @classmethod
+    def _asyncpg_url(cls, v: str) -> str:
+        """Managed databases hand out postgres:// URLs; the app needs the asyncpg driver form."""
+        for prefix in ("postgres://", "postgresql://"):
+            if v.startswith(prefix):
+                return "postgresql+asyncpg://" + v[len(prefix) :]
+        return v
 
     @field_validator("llm_price_input_per_m", "llm_price_output_per_m", "otel_exporter_otlp_endpoint", mode="before")
     @classmethod
@@ -95,6 +106,10 @@ class Settings(BaseSettings):
 @lru_cache
 def get_settings() -> Settings:
     settings = Settings()
-    if settings.is_production and settings.secret_key.get_secret_value().startswith("change-me"):
-        raise RuntimeError("SECRET_KEY must be set in production")
+    if settings.is_production:
+        key = settings.secret_key.get_secret_value()
+        if key.startswith("change-me") or len(key) < 32:
+            raise RuntimeError("SECRET_KEY must be set to a random value of at least 32 characters in production")
+        if not settings.encryption_key or not settings.encryption_key.get_secret_value():
+            raise RuntimeError("ENCRYPTION_KEY must be set in production (integration credentials are encrypted)")
     return settings

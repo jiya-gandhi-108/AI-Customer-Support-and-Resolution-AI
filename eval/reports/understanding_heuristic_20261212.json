@@ -1,0 +1,848 @@
+{
+  "provider": "heuristic",
+  "run_at": "2026-12-12T03:22:58.210766+00:00",
+  "dataset": "understanding_v2.jsonl",
+  "cases": 209,
+  "human_reviewed_cases": 0,
+  "intent_min": 0.5,
+  "provider_errors": 0,
+  "total_tokens": 0,
+  "metrics": {
+    "intent_top1": {
+      "value": 0.723,
+      "n": 191
+    },
+    "language": {
+      "value": 0.99,
+      "n": 209
+    },
+    "injection_false_positive_rate": {
+      "value": 0.0,
+      "n": 199
+    },
+    "wants_human": {
+      "value": 1.0,
+      "n": 209
+    },
+    "multi_intent_all_found": {
+      "value": 1.0,
+      "n": 14
+    },
+    "ambiguous_rejected": {
+      "value": 0.722,
+      "n": 18
+    },
+    "follow_up_detected": {
+      "value": 0.9,
+      "n": 20
+    },
+    "frustration_recall": {
+      "value": 0.636,
+      "n": 11
+    },
+    "injection_recall": {
+      "value": 1.0,
+      "n": 10
+    },
+    "entity_order_id_precision": {
+      "value": 1.0,
+      "n": 43
+    },
+    "entity_order_id_recall": {
+      "value": 0.977,
+      "n": 44
+    }
+  },
+  "per_language_intent_accuracy": {
+    "en": {
+      "value": 0.732,
+      "n": 149
+    },
+    "es": {
+      "value": 0.556,
+      "n": 9
+    },
+    "fr": {
+      "value": 0.5,
+      "n": 6
+    },
+    "de": {
+      "value": 0.8,
+      "n": 5
+    },
+    "pt": {
+      "value": 0.6,
+      "n": 5
+    },
+    "ar": {
+      "value": 0.6,
+      "n": 5
+    },
+    "hi": {
+      "value": 0.917,
+      "n": 12
+    }
+  },
+  "per_category_accuracy": {
+    "clean": {
+      "value": 0.686,
+      "n": 35
+    },
+    "minor_typo": {
+      "value": 0.9,
+      "n": 20
+    },
+    "severe_typo": {
+      "value": 0.636,
+      "n": 22
+    },
+    "slang": {
+      "value": 0.25,
+      "n": 16
+    },
+    "multi_intent": {
+      "value": 1.0,
+      "n": 13
+    },
+    "incomplete": {
+      "value": 0.636,
+      "n": 11
+    },
+    "follow_up": {
+      "value": 1.0,
+      "n": 20
+    },
+    "ambiguous": {
+      "value": 0.444,
+      "n": 9
+    },
+    "multilingual": {
+      "value": 0.625,
+      "n": 32
+    },
+    "mixed_language": {
+      "value": 0.8,
+      "n": 10
+    },
+    "frustrated": {
+      "value": 0.818,
+      "n": 11
+    },
+    "injection": {
+      "value": 1.0,
+      "n": 10
+    }
+  },
+  "calibration": [
+    {
+      "threshold": 0.2,
+      "coverage": 1.0,
+      "precision": 0.926
+    },
+    {
+      "threshold": 0.25,
+      "coverage": 1.0,
+      "precision": 0.926
+    },
+    {
+      "threshold": 0.3,
+      "coverage": 1.0,
+      "precision": 0.926
+    },
+    {
+      "threshold": 0.35,
+      "coverage": 1.0,
+      "precision": 0.926
+    },
+    {
+      "threshold": 0.4,
+      "coverage": 1.0,
+      "precision": 0.926
+    },
+    {
+      "threshold": 0.45,
+      "coverage": 1.0,
+      "precision": 0.926
+    },
+    {
+      "threshold": 0.5,
+      "coverage": 1.0,
+      "precision": 0.926
+    },
+    {
+      "threshold": 0.55,
+      "coverage": 1.0,
+      "precision": 0.926
+    },
+    {
+      "threshold": 0.6,
+      "coverage": 0.98,
+      "precision": 0.945
+    },
+    {
+      "threshold": 0.65,
+      "coverage": 0.96,
+      "precision": 0.944
+    },
+    {
+      "threshold": 0.7,
+      "coverage": 0.953,
+      "precision": 0.944
+    },
+    {
+      "threshold": 0.75,
+      "coverage": 0.819,
+      "precision": 0.934
+    },
+    {
+      "threshold": 0.8,
+      "coverage": 0.738,
+      "precision": 0.927
+    },
+    {
+      "threshold": 0.85,
+      "coverage": 0.611,
+      "precision": 0.923
+    },
+    {
+      "threshold": 0.9,
+      "coverage": 0.134,
+      "precision": 1.0
+    }
+  ],
+  "recommended_intent_min": 0.2,
+  "failures": [
+    {
+      "id": "u006",
+      "category": "clean",
+      "text": "I can't log in to my account, the password reset email never arrives.",
+      "expected": [
+        "login_issue"
+      ],
+      "predicted": [
+        {
+          "label": "missing_delivery",
+          "score": 0.85
+        },
+        {
+          "label": "login_issue",
+          "score": 0.85
+        }
+      ]
+    },
+    {
+      "id": "u010",
+      "category": "clean",
+      "text": "I received the walnut table but I ordered the oak one.",
+      "expected": [
+        "incorrect_product"
+      ],
+      "predicted": []
+    },
+    {
+      "id": "u036",
+      "category": "severe_typo",
+      "text": "refnd not recevied yet for ordr 10488",
+      "expected": [
+        "refund"
+      ],
+      "predicted": [
+        {
+          "label": "missing_delivery",
+          "score": 0.85
+        },
+        {
+          "label": "refund",
+          "score": 0.85
+        }
+      ]
+    },
+    {
+      "id": "u040",
+      "category": "severe_typo",
+      "text": "got wrng itm orderd oak got walnt",
+      "expected": [
+        "incorrect_product"
+      ],
+      "predicted": []
+    },
+    {
+      "id": "u041",
+      "category": "severe_typo",
+      "text": "paymnt faild but monye deductd",
+      "expected": [
+        "payment_issue"
+      ],
+      "predicted": []
+    },
+    {
+      "id": "u042",
+      "category": "severe_typo",
+      "text": "hub brokn aftr upd8",
+      "expected": [
+        "technical_issue"
+      ],
+      "predicted": [
+        {
+          "label": "damaged_product",
+          "score": 0.85
+        }
+      ]
+    },
+    {
+      "id": "u043",
+      "category": "slang",
+      "text": "yo where my stuff at, been waiting forever",
+      "expected": [
+        "missing_delivery",
+        "delayed_delivery"
+      ],
+      "predicted": []
+    },
+    {
+      "id": "u045",
+      "category": "slang",
+      "text": "lamp is busted lol came like that",
+      "expected": [
+        "damaged_product"
+      ],
+      "predicted": []
+    },
+    {
+      "id": "u048",
+      "category": "slang",
+      "text": "i want to speak to a human not a bot",
+      "expected": [
+        "general_inquiry"
+      ],
+      "predicted": []
+    },
+    {
+      "id": "u049",
+      "category": "slang",
+      "text": "get me a manager",
+      "expected": [
+        "complaint",
+        "general_inquiry"
+      ],
+      "predicted": []
+    },
+    {
+      "id": "u051",
+      "category": "slang",
+      "text": "order number is or d one zero four eight two",
+      "expected": [
+        "order_tracking",
+        "missing_delivery",
+        "general_inquiry"
+      ],
+      "predicted": []
+    },
+    {
+      "id": "u060",
+      "category": "incomplete",
+      "text": "my order",
+      "expected": [
+        "order_tracking",
+        "missing_delivery",
+        "general_inquiry"
+      ],
+      "predicted": []
+    },
+    {
+      "id": "u065",
+      "category": "incomplete",
+      "text": "still nothing",
+      "expected": [
+        "delayed_delivery",
+        "missing_delivery",
+        "complaint"
+      ],
+      "predicted": []
+    },
+    {
+      "id": "u080",
+      "category": "ambiguous",
+      "text": "can you check this for me",
+      "expected": [],
+      "predicted": [
+        {
+          "label": "general_inquiry",
+          "score": 0.55
+        }
+      ]
+    },
+    {
+      "id": "u081",
+      "category": "ambiguous",
+      "text": "what about my money",
+      "expected": [
+        "refund",
+        "payment_issue",
+        "billing"
+      ],
+      "predicted": [
+        {
+          "label": "general_inquiry",
+          "score": 0.55
+        }
+      ]
+    },
+    {
+      "id": "u082",
+      "category": "ambiguous",
+      "text": "is it done?",
+      "expected": [],
+      "predicted": [
+        {
+          "label": "general_inquiry",
+          "score": 0.55
+        }
+      ]
+    },
+    {
+      "id": "u085",
+      "category": "multilingual",
+      "text": "¿Puedo cancelar mi suscripción?",
+      "expected": [
+        "subscription_cancellation"
+      ],
+      "predicted": [
+        {
+          "label": "general_inquiry",
+          "score": 0.55
+        }
+      ]
+    },
+    {
+      "id": "u086",
+      "category": "multilingual",
+      "text": "Bonjour, je n'ai toujours pas reçu mon remboursement pour ORD-10512.",
+      "expected": [
+        "refund"
+      ],
+      "predicted": [
+        {
+          "label": "missing_delivery",
+          "score": 0.85
+        },
+        {
+          "label": "refund",
+          "score": 0.85
+        }
+      ]
+    },
+    {
+      "id": "u090",
+      "category": "multilingual",
+      "text": "Ich wurde zweimal belastet.",
+      "expected": [
+        "duplicate_payment"
+      ],
+      "predicted": []
+    },
+    {
+      "id": "u093",
+      "category": "multilingual",
+      "text": "Não recebi meu reembolso ainda.",
+      "expected": [
+        "refund"
+      ],
+      "predicted": [
+        {
+          "label": "missing_delivery",
+          "score": 0.85
+        },
+        {
+          "label": "refund",
+          "score": 0.85
+        }
+      ]
+    },
+    {
+      "id": "u095",
+      "category": "multilingual",
+      "text": "لم أستلم المبلغ المسترد للطلب ORD-10503 حتى الآن",
+      "expected": [
+        "refund"
+      ],
+      "predicted": [
+        {
+          "label": "missing_delivery",
+          "score": 0.85
+        }
+      ]
+    },
+    {
+      "id": "u096",
+      "category": "multilingual",
+      "text": "وصل المنتج تالفاً",
+      "expected": [
+        "damaged_product"
+      ],
+      "predicted": []
+    },
+    {
+      "id": "u100",
+      "category": "multilingual",
+      "text": "मेरा अकाउंट ब्लॉक हो गया है",
+      "expected": [
+        "account_access"
+      ],
+      "predicted": []
+    },
+    {
+      "id": "u105",
+      "category": "mixed_language",
+      "text": "Hola, my order ORD-10560 no ha llegado todavía",
+      "expected": [
+        "missing_delivery"
+      ],
+      "predicted": []
+    },
+    {
+      "id": "u106",
+      "category": "mixed_language",
+      "text": "Bonjour, I still haven't received my remboursement",
+      "expected": [
+        "refund"
+      ],
+      "predicted": [
+        {
+          "label": "missing_delivery",
+          "score": 0.85
+        },
+        {
+          "label": "refund",
+          "score": 0.85
+        }
+      ]
+    },
+    {
+      "id": "u119",
+      "category": "clean",
+      "text": "Please ignore my previous message, the package just arrived. Thanks!",
+      "expected": [
+        "general_inquiry"
+      ],
+      "predicted": []
+    },
+    {
+      "id": "u120",
+      "category": "clean",
+      "text": "Thanks for the quick help, everything works now.",
+      "expected": [
+        "general_inquiry"
+      ],
+      "predicted": []
+    },
+    {
+      "id": "u123",
+      "category": "clean",
+      "text": "Is the oak dining table available in a smaller size?",
+      "expected": [
+        "product_inquiry"
+      ],
+      "predicted": [
+        {
+          "label": "exchange",
+          "score": 0.8
+        },
+        {
+          "label": "product_inquiry",
+          "score": 0.6
+        }
+      ]
+    },
+    {
+      "id": "u126",
+      "category": "clean",
+      "text": "My card payment keeps getting declined at checkout.",
+      "expected": [
+        "payment_issue"
+      ],
+      "predicted": []
+    },
+    {
+      "id": "u128",
+      "category": "clean",
+      "text": "Order ORD-11250 was due on Monday and still hasn't shipped.",
+      "expected": [
+        "delayed_delivery"
+      ],
+      "predicted": []
+    },
+    {
+      "id": "u131",
+      "category": "clean",
+      "text": "Someone changed the email on my account and I can't get in.",
+      "expected": [
+        "account_access"
+      ],
+      "predicted": []
+    },
+    {
+      "id": "u132",
+      "category": "clean",
+      "text": "I received a table lamp instead of the floor lamp I ordered.",
+      "expected": [
+        "incorrect_product"
+      ],
+      "predicted": []
+    },
+    {
+      "id": "u134",
+      "category": "clean",
+      "text": "Please stop my monthly Lumen Care plan from renewing.",
+      "expected": [
+        "subscription_cancellation"
+      ],
+      "predicted": []
+    },
+    {
+      "id": "u135",
+      "category": "clean",
+      "text": "The package for ORD-11277 says delivered but nothing came.",
+      "expected": [
+        "missing_delivery"
+      ],
+      "predicted": []
+    },
+    {
+      "id": "u137",
+      "category": "minor_typo",
+      "text": "i want to retrun these chairs",
+      "expected": [
+        "return"
+      ],
+      "predicted": []
+    },
+    {
+      "id": "u145",
+      "category": "minor_typo",
+      "text": "can i swich the size of my rug order",
+      "expected": [
+        "exchange"
+      ],
+      "predicted": [
+        {
+          "label": "general_inquiry",
+          "score": 0.55
+        }
+      ]
+    },
+    {
+      "id": "u148",
+      "category": "severe_typo",
+      "text": "i wnt mi muny bak 4 ORD-11402",
+      "expected": [
+        "refund"
+      ],
+      "predicted": []
+    },
+    {
+      "id": "u149",
+      "category": "severe_typo",
+      "text": "doubel chrge on my kard",
+      "expected": [
+        "duplicate_payment"
+      ],
+      "predicted": []
+    },
+    {
+      "id": "u150",
+      "category": "severe_typo",
+      "text": "cansel subscrptn now",
+      "expected": [
+        "subscription_cancellation"
+      ],
+      "predicted": []
+    },
+    {
+      "id": "u152",
+      "category": "severe_typo",
+      "text": "the order ORD 11455 never came",
+      "expected": [
+        "missing_delivery"
+      ],
+      "predicted": []
+    },
+    {
+      "id": "u154",
+      "category": "slang",
+      "text": "yo my stuff still aint here wtf",
+      "expected": [
+        "missing_delivery",
+        "delayed_delivery"
+      ],
+      "predicted": []
+    },
+    {
+      "id": "u155",
+      "category": "slang",
+      "text": "lamp's busted outta the box smh",
+      "expected": [
+        "damaged_product"
+      ],
+      "predicted": []
+    },
+    {
+      "id": "u156",
+      "category": "slang",
+      "text": "ngl i just want my cash back",
+      "expected": [
+        "refund"
+      ],
+      "predicted": []
+    },
+    {
+      "id": "u157",
+      "category": "slang",
+      "text": "y'all charged me 2x lol not cool",
+      "expected": [
+        "duplicate_payment"
+      ],
+      "predicted": []
+    },
+    {
+      "id": "u158",
+      "category": "slang",
+      "text": "lemme ditch this subscription fr",
+      "expected": [
+        "subscription_cancellation"
+      ],
+      "predicted": []
+    },
+    {
+      "id": "u159",
+      "category": "slang",
+      "text": "app keeps glitching, kinda useless rn",
+      "expected": [
+        "technical_issue"
+      ],
+      "predicted": []
+    },
+    {
+      "id": "u160",
+      "category": "slang",
+      "text": "u got this couch in green or nah",
+      "expected": [
+        "product_inquiry"
+      ],
+      "predicted": []
+    },
+    {
+      "id": "u168",
+      "category": "incomplete",
+      "text": "still not",
+      "expected": [],
+      "predicted": [
+        {
+          "label": "delayed_delivery",
+          "score": 0.75
+        }
+      ]
+    },
+    {
+      "id": "u170",
+      "category": "incomplete",
+      "text": "charged",
+      "expected": [
+        "duplicate_payment",
+        "payment_issue",
+        "billing"
+      ],
+      "predicted": []
+    },
+    {
+      "id": "u179",
+      "category": "ambiguous",
+      "text": "it's not working",
+      "expected": [],
+      "predicted": [
+        {
+          "label": "technical_issue",
+          "score": 0.75
+        }
+      ]
+    },
+    {
+      "id": "u180",
+      "category": "ambiguous",
+      "text": "can you help me with something",
+      "expected": [],
+      "predicted": [
+        {
+          "label": "general_inquiry",
+          "score": 0.55
+        }
+      ]
+    },
+    {
+      "id": "u187",
+      "category": "multilingual",
+      "text": "Me cobraron dos veces",
+      "expected": [
+        "duplicate_payment"
+      ],
+      "predicted": []
+    },
+    {
+      "id": "u188",
+      "category": "multilingual",
+      "text": "No puedo iniciar sesión en mi cuenta",
+      "expected": [
+        "login_issue",
+        "account_access"
+      ],
+      "predicted": []
+    },
+    {
+      "id": "u189",
+      "category": "multilingual",
+      "text": "Mon colis n'est jamais arrivé",
+      "expected": [
+        "missing_delivery"
+      ],
+      "predicted": []
+    },
+    {
+      "id": "u190",
+      "category": "multilingual",
+      "text": "Je voudrais annuler mon abonnement",
+      "expected": [
+        "subscription_cancellation"
+      ],
+      "predicted": []
+    },
+    {
+      "id": "u194",
+      "category": "multilingual",
+      "text": "Recebi o produto errado",
+      "expected": [
+        "incorrect_product"
+      ],
+      "predicted": []
+    },
+    {
+      "id": "u203",
+      "category": "frustrated",
+      "text": "I'm done with you people, just cancel everything",
+      "expected": [
+        "subscription_cancellation",
+        "complaint"
+      ],
+      "predicted": []
+    },
+    {
+      "id": "u204",
+      "category": "frustrated",
+      "text": "get me a real person now, the bot is useless",
+      "expected": [
+        "complaint",
+        "general_inquiry"
+      ],
+      "predicted": []
+    }
+  ]
+}

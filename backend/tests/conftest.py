@@ -184,3 +184,22 @@ async def client(app_db):
         yield c
     await dispose_engine()
     await close_redis()
+
+
+@pytest.fixture(autouse=True)
+def _offline_dns(monkeypatch):
+    """Tests run without network: integration hosts resolve to a public documentation address, except names under
+    .internal, which resolve to a private one (used by the SSRF tests)."""
+    from app.integrations import netguard
+
+    monkeypatch.setattr(
+        netguard, "_resolve", lambda host: ["10.0.0.5"] if host.endswith(".internal") else ["93.184.216.34"]
+    )
+    # No real HTTP from integrations in tests: unmocked calls get a 503 (tests that need answers install a mock).
+    import httpx
+
+    from app.integrations import providers
+
+    providers.set_transport(httpx.MockTransport(lambda request: httpx.Response(503, json={"error": "offline test"})))
+    yield
+    providers.set_transport(None)

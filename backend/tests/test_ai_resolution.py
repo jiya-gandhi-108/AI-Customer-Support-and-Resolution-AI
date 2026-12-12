@@ -224,3 +224,38 @@ async def test_sharing_one_word_with_a_faq_is_not_enough_to_answer(client):
     ex = await latest_exec(client, acc, conv)
     assert ex["summary"]["retrieval"]["no_relevant_results"] is True
     assert d["status"] == "escalated"
+
+
+async def test_typo_tolerant_retrieval_and_policy_hypotheticals_with_unseen_wording(client):
+    """Held-out phrasings (not in the scenario set) for the two Phase 10 fixes."""
+    acc = await signup(client)
+    cust = await make_customer(client, acc)
+    await faq(
+        client,
+        acc,
+        "Q: Do you offer international shipping?\nA: We ship to 30 countries; international delivery takes 7-14 days.\n"
+        "Q: Can I cancel my membership?\nA: Memberships can be cancelled anytime; no partial refunds are given.",
+    )
+    conv = await start(client, acc, cust, "ai")
+    d = await say(client, acc, conv, "do you ship internationaly?")  # misspelled keyword
+    reply = ai_messages(d)[-1]
+    assert "7-14 days" in reply["original_text"] and reply["ai_annotations"]["sources"]
+    conv2 = await start(client, acc, cust, "ai")
+    d2 = await say(client, acc, conv2, "if I cancel my membership, do I get a partial refund?")
+    assert "no partial refunds" in ai_messages(d2)[-1]["original_text"]
+    # Too little word overlap for the offline engine to trust the article: it hands off instead of guessing.
+    conv3 = await start(client, acc, cust, "ai")
+    d3 = await say(client, acc, conv3, "would I get money back if I cancel my membership halfway?")
+    r3 = ai_messages(d3)[-1]["original_text"].lower()
+    assert "has been cancelled" not in r3 and "refund" not in r3.replace("no partial refunds", "")
+
+
+async def test_typo_correction_only_uses_the_workspace_vocabulary(client):
+    from app.db.session import get_sessionmaker
+    from app.knowledge.retrieval import correct_terms
+
+    acc = await signup(client)
+    await faq(client, acc, "Q: Do you sell walnut tables?\nA: Yes, walnut and oak.")
+    async with get_sessionmaker()() as db:
+        out = await correct_terms(db, uuid.UUID(acc.workspace_id), ["walnutt", "tbl", "zebra", "oak"])
+    assert out == ["walnut", "tbl", "zebra", "oak"]  # fixes a near-miss; leaves short and unknown words alone

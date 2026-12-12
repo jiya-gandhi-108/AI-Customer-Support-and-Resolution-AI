@@ -59,6 +59,19 @@ def create_app() -> FastAPI:
         allow_headers=["Authorization", "Content-Type", "X-Workspace-Id", "X-Request-Id", "Idempotency-Key"],
     )
 
+    def _security_headers(request: Request, response) -> None:
+        """Defence-in-depth headers on every API response (the dashboard sets its own in next.config.ts)."""
+        h = response.headers
+        h.setdefault("X-Content-Type-Options", "nosniff")
+        h.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+        h.setdefault("X-Frame-Options", "DENY")
+        h.setdefault("Permissions-Policy", "camera=(), microphone=(), geolocation=(), payment=()")
+        h.setdefault("Cross-Origin-Opener-Policy", "same-origin")
+        if not request.url.path.startswith("/api/docs"):  # Swagger UI loads its own assets
+            h.setdefault("Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'")
+        if s.is_production:
+            h.setdefault("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
+
     @app.middleware("http")
     async def request_context(request: Request, call_next):
         request_id = request.headers.get("X-Request-Id") or uuid.uuid4().hex
@@ -74,6 +87,7 @@ def create_app() -> FastAPI:
                 status_code=500,
             )
         response.headers["X-Request-Id"] = request_id
+        _security_headers(request, response)
         log.info(
             "request",
             method=request.method,

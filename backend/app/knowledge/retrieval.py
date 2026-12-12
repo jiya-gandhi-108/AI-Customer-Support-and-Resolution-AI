@@ -99,6 +99,53 @@ def is_relevant(hit: "Hit | dict") -> bool:
     return get("coverage") >= st.retrieval_min_coverage or get("semantic") >= st.retrieval_strong_semantic
 
 
+def _edit_distance(a: str, b: str, limit: int) -> int:
+    """Damerau-Levenshtein (adjacent transpositions), stopping early once past `limit`."""
+    if abs(len(a) - len(b)) > limit:
+        return limit + 1
+    prev2, prev = None, list(range(len(b) + 1))
+    for i, ca in enumerate(a, 1):
+        cur = [i] + [0] * len(b)
+        for j, cb in enumerate(b, 1):
+            cur[j] = min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (ca != cb))
+            if prev2 is not None and i > 1 and j > 1 and ca == b[j - 2] and a[i - 2] == cb:
+                cur[j] = min(cur[j], prev2[j - 2] + 1)
+        if min(cur) > limit:
+            return limit + 1
+        prev2, prev = prev, cur
+    return prev[-1]
+
+
+async def correct_terms(db: AsyncSession, organization_id: uuid.UUID, terms: list[str]) -> list[str]:
+    """Typo tolerance: a query word that never appears in this workspace's knowledge base is replaced by the
+    closest word that does (1 edit for 5-7 letters, 2 for 8+, same first letter; the most frequent wins). Short
+    words and words already in the vocabulary stay as typed. The vocabulary comes from the indexed chunks."""
+    if not any(len(t) >= 5 and t.isalpha() for t in terms):
+        return terms
+    org = uuid.UUID(str(organization_id))  # validated: only a UUID is ever placed in the inner query
+    inner = f"SELECT search_vector FROM document_chunks WHERE organization_id = '{org}'"
+    try:
+        rows = (await db.execute(text("SELECT word, ndoc FROM ts_stat(:q)"), {"q": inner})).all()
+    except Exception:  # noqa: BLE001 — vocabulary unavailable: search with the words as typed
+        return terms
+    vocab = {w: n for w, n in rows}
+    out = []
+    for t in terms:
+        if t in vocab or len(t) < 5 or not t.isalpha():
+            out.append(t)
+            continue
+        limit = 2 if len(t) >= 8 else 1
+        best = None
+        for w, n in vocab.items():
+            if abs(len(w) - len(t)) > limit or w[:1] != t[:1] or not w.isalpha():
+                continue
+            d = _edit_distance(t, w, limit)
+            if d <= limit and (best is None or (d, -n) < (best[1], -best[2])):
+                best = (w, d, n)
+        out.append(best[0] if best else t)
+    return out
+
+
 def _terms(q: str) -> list[str]:
     return [t for t in re.findall(r"\w+", q.lower(), re.UNICODE) if len(t) > 1 and t not in STOP][:24]
 
@@ -118,6 +165,7 @@ async def hybrid_search(
     terms = _terms(query)
     if not terms:
         return []
+    terms = await correct_terms(db, organization_id, terms)
     # Order numbers and other identifiers never appear in policies; they shouldn't count against coverage.
     topic_terms = [
         t for t in terms if not any(c.isdigit() for c in t) and t not in IDENTIFIER_PREFIXES and t not in FILLER

@@ -148,12 +148,15 @@ async def test_evaluation_run_measures_intent_and_entity_accuracy(client):
     assert r.status_code == 202
     await drain()
     ev = (await client.get("/api/analytics/evaluations/latest", headers=acc.headers)).json()["evaluation"]
-    assert ev["status"] == "completed" and ev["cases"] == 120 and ev["provider"] == "heuristic"
-    assert ev["metrics"]["intent_top1"]["n"] == 111 and 0 < ev["metrics"]["intent_top1"]["value"] <= 1
+    assert ev["status"] == "completed" and ev["cases"] >= 200 and ev["provider"] == "heuristic"
+    n = ev["metrics"]["intent_top1"]["n"]
+    assert n >= 180 and 0 < ev["metrics"]["intent_top1"]["value"] <= 1
     m = (await client.get("/api/analytics/ai", headers=acc.headers)).json()["metrics"]
-    assert m["intent_accuracy"]["value"] == ev["metrics"]["intent_top1"]["value"] and m["intent_accuracy"]["n"] == 111
+    assert m["intent_accuracy"]["value"] == ev["metrics"]["intent_top1"]["value"] and m["intent_accuracy"]["n"] == n
     assert m["entity_recall"]["kind"] == "evaluation"
-    fails = (await client.get(f"/api/analytics/evaluations/{ev['id']}/failures", headers=acc.headers)).json()
+    fails = (
+        await client.get(f"/api/analytics/evaluations/{ev['id']}/failures", params={"limit": 200}, headers=acc.headers)
+    ).json()
     assert len(fails["failures"]) == ev["failures"]
     # Another workspace doesn't see it.
     other = await signup(client, "Other Co")

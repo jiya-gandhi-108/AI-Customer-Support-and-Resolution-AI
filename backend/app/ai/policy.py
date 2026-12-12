@@ -86,6 +86,8 @@ def bump_priority(current: Priority, proposed: Priority) -> Priority:
 POLICY_CUES = re.compile(
     r"\b(how (long|many|much|do|does)|what('s| is| are)|who (pays|covers)|what happens|policy|window|is there|"
     r"are there|do you|can (i|you)|"
+    # Hypotheticals about the rules: "if I cancel, do I get…", "would I be charged…", "what if…"
+    r"what if|(do|would|will|could) i (get|be|have|still|receive|pay)|if i (cancel|return|change|order|pay)|"
     r"within|allowed|cuánto|cuántos|política|combien|politique|wie lange|richtlinie|quanto|política|कितने|नीति|كم)\b",
     re.I,
 )

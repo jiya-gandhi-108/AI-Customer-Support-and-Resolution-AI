@@ -19,7 +19,7 @@ from app.ai.providers.base import UnderstandingRequest
 from app.ai.providers.heuristic import HeuristicProvider
 
 DATASET_DIR = Path(__file__).resolve().parent / "datasets"
-DEFAULT_DATASET = DATASET_DIR / "understanding_v1.jsonl"
+DEFAULT_DATASET = DATASET_DIR / "understanding_v2.jsonl"
 
 
 def load(path: Path) -> list[dict]:

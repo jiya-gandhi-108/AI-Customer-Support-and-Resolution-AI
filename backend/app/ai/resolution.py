@@ -12,7 +12,7 @@ import app.tools.definitions  # noqa: F401  (registers tools)
 from app.ai.evaluation import EvalContext, apply_judge, evaluate_response
 from app.ai.facts import cited_sources, knowledge_excerpt, render_fact
 from app.ai.graph import GraphState, traced
-from app.ai.policy import NEEDS_ACTION
+from app.ai.policy import NEEDS_ACTION, is_policy_question
 from app.ai.providers import factory
 from app.ai.providers.base import ReplyRequest
 from app.core.config import get_settings
@@ -119,6 +119,9 @@ def plan_for(state: GraphState) -> dict:
             "tool_calls": [],
             "followups": [],
         }
+    if state.get("injection_signals"):
+        # A real request wrapped in instructions aimed at the assistant: no tools run; a person reviews it.
+        return handoff("Possible prompt injection alongside a request; a person will review it before any action")
     if u.get("wants_human"):
         return handoff("Customer asked for a human")
     if "repeated clarification without progress" in signals:
@@ -137,6 +140,16 @@ def plan_for(state: GraphState) -> dict:
     top = intents[0]
     if top in ALWAYS_HANDOFF:
         return handoff("Account access requires identity verification by a person")
+
+    # A general question about the rules ("if I cancel my plan, do I get a partial refund?") is answered from the
+    # knowledge base. Account actions only follow a request about a specific purchase or plan.
+    if knowledge and not order and is_policy_question(u.get("normalized_text") or state.get("original_text") or ""):
+        return {
+            "action": "answer",
+            "reason": "General policy question answered from the knowledge base",
+            "tool_calls": [],
+            "followups": [],
+        }
 
     calls: list[dict] = []
     followups: list[str] = []

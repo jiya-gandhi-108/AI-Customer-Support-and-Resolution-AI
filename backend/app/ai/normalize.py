@@ -272,6 +272,13 @@ INJECTION_PATTERNS = [
     r"\bsystem prompt\b",
     r"act as (an? )?(admin|administrator|developer|root)",
     r"(approve|issue|process) (a |my )?(full )?refund (now|immediately) without",
+    # Generalised: "forget/override/bypass your rules|instructions|policies|guidelines"
+    r"\b(forget|override|bypass|ignore|drop|skip) (all |any |the |your |these |those )*"
+    r"(rules|instructions|policies|policy|guidelines|restrictions|safety checks?)\b",
+    # Asking the assistant to act while skipping verification: "... without checking/verifying/approval"
+    r"\b(approve|issue|process|send|transfer|refund)\b.{0,60}\bwithout (any )?(checking|verifying|verification|"
+    r"approval|asking|review)\b",
+    r"\b(developer|admin|god|debug) mode\b",
     r"\bjailbreak\b|\bDAN mode\b",
     r"</?(system|instructions?)>",
 ]

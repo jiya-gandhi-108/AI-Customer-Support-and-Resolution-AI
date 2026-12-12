@@ -580,7 +580,7 @@ async def _seed_evaluation(org_id, owner_id) -> None:
             organization_id=org_id,
             name="Understanding evaluation",
             run_type="understanding",
-            dataset_version="understanding_v1",
+            dataset_version="understanding_v2",
             status="running",
             model_config_={"provider": "heuristic", "model": "rules-v1", "requested_by": str(owner_id)},
             started_at=datetime.now(UTC),

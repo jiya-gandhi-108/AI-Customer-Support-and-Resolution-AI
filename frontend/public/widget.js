@@ -82,10 +82,10 @@
   };
 
   function load() {
-    try { return JSON.parse(localStorage.getItem(STORE) || "{}") || {}; } catch (e) { return {}; }
+    try { return JSON.parse(localStorage.getItem(STORE) || "{}") || {}; } catch { return {}; }
   }
   function persist() {
-    try { localStorage.setItem(STORE, JSON.stringify({ token: state.token, lang: state.lang, open: state.open })); } catch (e) { /* private mode */ }
+    try { localStorage.setItem(STORE, JSON.stringify({ token: state.token, lang: state.lang, open: state.open })); } catch { /* private mode */ }
   }
   function t(k) {
     var pack = I18N[state.lang] || I18N.en;
@@ -187,7 +187,7 @@
     });
     if (!data) return;
     var payload;
-    try { payload = JSON.parse(data); } catch (e) { return; }
+    try { payload = JSON.parse(data); } catch { return; }
     if (event === "message") {
       addMessage(payload);
       state.typing = null;
@@ -623,7 +623,7 @@
       return request("POST", "/identify", who || {});
     },
   };
-  if (Array.isArray(queue)) queue.forEach(function (c) { try { window.ResolveAI[c[0]].apply(null, c.slice(1)); } catch (e) { /* ignore */ } });
+  if (Array.isArray(queue)) queue.forEach(function (c) { try { window.ResolveAI[c[0]].apply(null, c.slice(1)); } catch { /* ignore */ } });
 
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init);
   else init();

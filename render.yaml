@@ -1,0 +1,72 @@
+# Render Blueprint (managed cloud). Dashboard → New → Blueprint → pick this repository.
+# Render prompts for the values marked `sync: false` (GEMINI_API_KEY, APP_BASE_URL, CORS_ORIGINS).
+#
+# Layout: the API runs AI executions and the SLA sweep in-process (AI_EXECUTION_MODE=inline) because Render services
+# don't share a disk and uploaded documents live on the API's disk. For larger workloads use docker-compose.prod.yml
+# (separate Celery worker and beat) or move uploads to shared object storage first. See docs/deployment.md.
+databases:
+  - name: resolveai-db
+    databaseName: resolveai
+    user: resolveai
+    plan: basic-256mb
+    postgresMajorVersion: "16"
+
+services:
+  - type: keyvalue
+    name: resolveai-redis
+    plan: starter
+    ipAllowList: []
+
+  - type: web
+    name: resolveai-api
+    runtime: docker
+    rootDir: backend
+    dockerfilePath: ./Dockerfile
+    dockerCommand: ./docker-entrypoint.sh api
+    preDeployCommand: ./docker-entrypoint.sh migrate
+    healthCheckPath: /api/health/live
+    plan: starter
+    disk:
+      name: storage
+      mountPath: /app/storage
+      sizeGB: 5
+    envVars:
+      - key: ENVIRONMENT
+        value: production
+      - key: PORT
+        value: "8000"
+      - key: WEB_CONCURRENCY
+        value: "1"
+      - key: AI_EXECUTION_MODE
+        value: inline
+      - key: DATABASE_URL
+        fromDatabase: { name: resolveai-db, property: connectionString }
+      - key: REDIS_URL
+        fromService: { type: keyvalue, name: resolveai-redis, property: connectionString }
+      - key: SECRET_KEY
+        generateValue: true
+      - key: ENCRYPTION_KEY
+        sync: false   # a Fernet key: python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
+      - key: APP_BASE_URL
+        sync: false   # the dashboard's public URL, e.g. https://resolveai-web.onrender.com
+      - key: CORS_ORIGINS
+        sync: false   # same as APP_BASE_URL
+      - key: LLM_PROVIDER
+        value: gemini
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: LOG_JSON
+        value: "true"
+      - key: DEMO_MODE
+        value: "false"
+
+  - type: web
+    name: resolveai-web
+    runtime: docker
+    rootDir: frontend
+    dockerfilePath: ./Dockerfile
+    plan: starter
+    envVars:
+      # Next.js bakes the /api proxy target in at build time; Render passes env vars as Docker build args.
+      - key: API_INTERNAL_URL
+        fromService: { type: web, name: resolveai-api, property: hostport }

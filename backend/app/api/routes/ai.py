@@ -148,6 +148,12 @@ async def conversation_executions(
     db: AsyncSession = Depends(get_db),
     limit: int = Query(20, ge=1, le=100),
 ):
+    from app.models import Conversation
+
+    if not await db.scalar(
+        select(Conversation.id).where(Conversation.id == conv_id, Conversation.organization_id == ctx.organization_id)
+    ):
+        raise not_found("Conversation")
     rows = await db.scalars(
         select(AgentExecution)
         .where(AgentExecution.organization_id == ctx.organization_id, AgentExecution.conversation_id == conv_id)

@@ -29,5 +29,13 @@ async def get_adapter(db: AsyncSession, organization_id: uuid.UUID) -> CommerceA
             api_key = json.loads(raw).get("api_key", "")
         except ValueError:
             api_key = raw  # credentials saved before Phase 8 were the bare key
+        from app.integrations.netguard import BlockedHost, assert_public_host
+
+        try:  # re-checked at use time: DNS can change after the integration was saved
+            await assert_public_host(integ.config["base_url"])
+        except BlockedHost as exc:
+            from app.tools.commerce.base import CommerceError
+
+            raise CommerceError(str(exc)) from None
         return RestCommerceAdapter(integ.config["base_url"], api_key)
     return MockCommerceAdapter(db, organization_id)

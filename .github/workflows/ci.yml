@@ -36,6 +36,15 @@ jobs:
           cache-dependency-path: backend/pyproject.toml
       - run: pip install -e ".[dev]"
       - run: ruff check app tests alembic ../eval
+      - run: ruff format --check app tests ../eval
+      - name: Dependency audit
+        # orjson (via langsmith/fastapi) has no fixed release yet. ResolveAI never parses request bodies with it
+        # (Starlette uses the stdlib json module) and LangSmith tracing is off. See docs/security.md.
+        run: |
+          pip install pip-audit
+          pip-audit --progress-spinner off \
+            --ignore-vuln PYSEC-2026-4403 --ignore-vuln PYSEC-2026-4404 \
+            --ignore-vuln PYSEC-2026-4405 --ignore-vuln PYSEC-2026-4406
       - name: Tests (migration tests must run, not skip)
         run: pytest -q -rs | tee pytest.log && ! grep -q "SKIPPED" pytest.log
 
@@ -52,9 +61,43 @@ jobs:
           cache: npm
           cache-dependency-path: frontend/package-lock.json
       - run: npm ci
+      - run: npm audit --omit=dev --audit-level=high
       - run: npm run lint
       - run: npm run typecheck
       - run: npm test
       - run: npm run build
         env:
           NEXT_TELEMETRY_DISABLED: "1"
+
+  deploy-smoke:
+    # Builds the production images and boots docker-compose.prod.yml exactly as a server would (Caddy with a
+    # local certificate for "localhost"), then checks the live stack over HTTPS.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Production environment file
+        run: |
+          cp .env.production.example .env.production
+          sed -i "s/^DOMAIN=.*/DOMAIN=localhost/" .env.production
+          sed -i "s/^POSTGRES_PASSWORD=.*/POSTGRES_PASSWORD=ci$(openssl rand -hex 12)/" .env.production
+          sed -i "s/^SECRET_KEY=.*/SECRET_KEY=$(openssl rand -hex 32)/" .env.production
+          key=$(python3 -c "import base64,os;print(base64.urlsafe_b64encode(os.urandom(32)).decode())")
+          sed -i "s|^ENCRYPTION_KEY=.*|ENCRYPTION_KEY=${key}|" .env.production
+      - name: Build and start the production stack
+        run: docker compose -f docker-compose.prod.yml --env-file .env.production up -d --build
+      - name: Smoke test over HTTPS
+        run: |
+          for i in $(seq 1 60); do curl -fsSk https://localhost/api/health/ready && break; sleep 5; done
+          curl -fsSk https://localhost/api/health/ready | tee /dev/stderr | grep -q '"status"'
+          test "$(curl -sk -o /dev/null -w '%{http_code}' https://localhost/login)" = "200"
+          curl -sSkI https://localhost/login | grep -qi "content-security-policy: default-src 'self'"
+          curl -sSkI https://localhost/api/health/live | grep -qi "strict-transport-security"
+          curl -sSkI https://localhost/widget.js | grep -qi "cross-origin-resource-policy: cross-origin"
+          code=$(curl -sk -o /tmp/reg.json -w '%{http_code}' -X POST https://localhost/api/auth/register \
+            -H 'Content-Type: application/json' \
+            -d '{"full_name":"CI","email":"ci@example.com","password":"Ci-smoke-pass-2026","workspace_name":"CI"}')
+          test "$code" = "201" || (cat /tmp/reg.json; exit 1)
+          docker compose -f docker-compose.prod.yml --env-file .env.production ps
+      - name: Logs on failure
+        if: failure()
+        run: docker compose -f docker-compose.prod.yml --env-file .env.production logs --tail=200

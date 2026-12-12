@@ -1,2 +1,5 @@
 node_modules
 .next
+coverage
+tsconfig.tsbuildinfo
+.env*

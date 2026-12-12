@@ -59,6 +59,9 @@ async def deliver(org_id: uuid.UUID, message_id: uuid.UUID) -> str:
             subject = conv.subject or "Your support request"
             subject = subject if subject.lower().startswith("re:") else f"Re: {subject}"
             try:
+                from app.integrations.netguard import assert_public_host
+
+                await assert_public_host((integ.config or {}).get("smtp_host") or "")
                 mid = await asyncio.to_thread(
                     send_email,
                     integ.config or {},

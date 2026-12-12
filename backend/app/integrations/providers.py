@@ -291,6 +291,7 @@ def _smtp_login(config: dict, secrets: dict) -> None:
 
 
 async def email_test(config: dict, secrets: dict) -> dict:
+    await _public(config.get("smtp_host") or "")
     await asyncio.to_thread(_smtp_login, config, secrets)
     return {"ok": True, "detail": f"Signed in to {config.get('smtp_host')}"}
 
@@ -323,10 +324,20 @@ def send_email(config: dict, secrets: dict, *, to: str, subject: str, body: str,
 # ------------------------------------------------------------------ Generic REST commerce
 
 
+async def _public(host: str) -> None:
+    from app.integrations.netguard import BlockedHost, assert_public_host
+
+    try:
+        await assert_public_host(host)
+    except BlockedHost as exc:
+        raise IntegrationError(str(exc)) from None
+
+
 async def rest_test(config: dict, secrets: dict) -> dict:
     base = (config.get("base_url") or "").rstrip("/")
     if not base.startswith(("https://", "http://")):
         raise IntegrationError("Base URL must start with https://")
+    await _public(base)
     async with client(headers={"Authorization": f"Bearer {secrets.get('api_key', '')}"}) as c:
         await _get(c, f"{base}{config.get('health_path') or '/health'}", "The REST API")
     return {"ok": True, "detail": "The API answered the health check"}
