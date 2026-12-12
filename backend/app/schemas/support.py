@@ -234,6 +234,9 @@ class ConversationOut(ORM):
     created_at: datetime
     is_demo: bool
     is_test: bool = False
+    csat_score: int | None = None
+    csat_comment: str | None = None
+    csat_submitted_at: datetime | None = None
     customer: CustomerBrief
     assigned_agent: AgentBrief | None = None
     last_message_preview: str | None = None

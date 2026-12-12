@@ -36,7 +36,7 @@ from app.models import (
     WidgetConfiguration,
     WidgetSession,
 )
-from app.models.enums import Channel, ConversationStatus, MessageSender
+from app.models.enums import Channel, ConversationStatus, HandlingMode, MessageSender
 from app.sla.calendar import BusinessCalendar
 
 SESSION_DAYS = 30
@@ -133,6 +133,15 @@ def page_origin(origin: str | None = Header(default=None), referer: str | None =
     return None
 
 
+def conversation_state(conv: Conversation) -> dict:
+    """What the visitor may know about their conversation's state."""
+    return {
+        "status": conv.status.value,
+        "with_human": conv.handling_mode == HandlingMode.HUMAN,
+        "rated": conv.csat_score is not None,
+    }
+
+
 def ip_hash(ip: str) -> str:
     return hashlib.sha256(f"{get_settings().secret_key.get_secret_value()}:{ip}".encode()).hexdigest()[:32]
 
@@ -178,6 +187,7 @@ def public_config(cfg: WidgetConfiguration, org: Organization, languages: list[d
         "features": {
             "attachments": bool((cfg.enabled_features or {}).get("attachments", True)),
             "human_escalation": bool((cfg.enabled_features or {}).get("human_escalation", True)),
+            "csat": bool((cfg.enabled_features or {}).get("csat", True)),
         },
         "open_now": open_now(cfg, org),
         "escalation_contact": cfg.escalation_contact,

@@ -562,6 +562,36 @@ def make_auditor(execution_id: uuid.UUID):
                     decision_summary=f"Execution recorded ({len(traces) + 1} steps, {in_tok + out_tok} tokens)",
                 )
             )
+            # Observability: structured lines per node and per execution (ids, timing, tokens, model; no text).
+            ids = {
+                "organization_id": str(org_id),
+                "conversation_id": state["conversation_id"],
+                "execution_id": str(execution_id),
+            }
+            for t in traces:
+                log.info(
+                    "ai.node",
+                    node=t["node"],
+                    status=t["status"],
+                    duration_ms=t["duration_ms"],
+                    model_provider=t.get("model_provider"),
+                    model=t.get("model_name"),
+                    input_tokens=t.get("input_tokens") or 0,
+                    output_tokens=t.get("output_tokens") or 0,
+                    error=t.get("error"),
+                    **ids,
+                )
+            log.info(
+                "ai.execution",
+                status=ex.status.value,
+                outcome=ex.outcome,
+                duration_ms=ex.duration_ms,
+                input_tokens=in_tok,
+                output_tokens=out_tok,
+                estimated_cost_usd=float(ex.estimated_cost_usd or 0) if (ex.summary or {}).get("cost_known") else None,
+                provider=provider.get("provider"),
+                **ids,
+            )
             await record_audit(
                 db,
                 organization_id=org_id,

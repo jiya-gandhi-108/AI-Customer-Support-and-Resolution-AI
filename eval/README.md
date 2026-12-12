@@ -3,7 +3,7 @@
 ## Datasets
 | File | Cases | Covers |
 |------|------:|--------|
-| `datasets/understanding_v1.jsonl` | 120 | clean, minor and severe typos, slang and speech-to-text, multi-intent, incomplete, follow-ups (with pending question / memory context), ambiguous, 7 languages, code-switching, frustration, prompt injection |
+| `backend/app/evaluation/datasets/understanding_v1.jsonl` | 120 | clean, minor and severe typos, slang and speech-to-text, multi-intent, incomplete, follow-ups (with pending question / memory context), ambiguous, 7 languages, code-switching, frustration, prompt injection |
 
 Each case has `expected` labels (`intents`: acceptable labels with the primary first; `language`; `entities`: canonical order IDs;
 plus optional `is_follow_up`, `wants_human`, `injection`, `sentiment`, `multi`, `ambiguous`).
@@ -14,6 +14,10 @@ plus optional `is_follow_up`, `wants_human`, `injection`, `sentiment`, `multi`, 
 The dataset grows to 200+ cases and adds retrieval, tool selection and end-to-end resolution in Phase 10.
 
 ## Running
+From the dashboard: **Analytics → AI → Run evaluation** runs the same scoring with the workspace's configured provider and
+stores the result, which is where the measured intent and entity accuracy figures come from.
+
+From the command line:
 ```bash
 cd backend
 python ../eval/run_understanding.py --provider heuristic          # offline baseline

@@ -23,8 +23,8 @@ Built phase by phase. Every phase is tested before the next one starts.
 | 6 | Knowledge-gap detection (6 signals, topic grouping, coverage trend, draft → approve → publish, impact tracking), reply-language switching, agent translations, add languages, per-language quality | ✅ done |
 | 7 | SLA engine (business calendars, holidays, pause/resume, explained breach risk, alerts, escalation policies, workload + redistribution, compliance analytics) and automation rules (trigger → conditions → actions, templates, dry-run, history) | ✅ done |
 | 8 | Embeddable website chat widget (origin allowlist, signed identity, attachments, escalation, live preview) and integrations (Shopify, HubSpot, email in/out, REST) with encrypted credentials, test, sync and history | ✅ done |
-| 9 | Analytics, observability, audit trail | next |
-| 10 | Eval set (200+), security tests, deployment, docs | planned |
+| 9 | Overview KPIs + charts + rule-based insights, Analytics (support, AI, knowledge, agents) with CSV export and measured intent/entity accuracy, customer CSAT, AI decision audit trail (17-point trail, timeline, debug view), hash-chain verification, structured observability logs | ✅ done |
+| 10 | Eval set (200+), security tests, deployment, docs | next |
 
 Pages for modules that are not built yet say so plainly. They never show placeholder numbers.
 

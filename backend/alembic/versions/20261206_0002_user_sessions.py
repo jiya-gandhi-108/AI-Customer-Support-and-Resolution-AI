@@ -7,7 +7,6 @@ Create Date: 2026-12-06 06:41:23.910779
 from collections.abc import Sequence
 
 import sqlalchemy as sa
-
 from alembic import op
 
 revision: str = '0002'

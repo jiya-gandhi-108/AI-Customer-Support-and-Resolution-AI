@@ -20,6 +20,7 @@ from pydantic import BaseModel, ValidationError
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.logging import get_logger
 from app.models import ApprovalRequest, ToolCall
 from app.models.enums import ApprovalStatus, ToolCallStatus
 from app.services import realtime
@@ -28,6 +29,8 @@ from app.services.audit import record_audit
 Approval = Literal["never", "always", "policy"]
 # What the AI acting on its own may do. Writes are limited to requests that land in an approval queue or are low-risk.
 AI_PERMISSIONS = frozenset({"tools:execute_read", "tools:execute_write"})
+
+_log = get_logger("tools")
 
 
 @dataclass
@@ -234,6 +237,18 @@ async def _run(ctx: ToolContext, spec: ToolSpec, args: BaseModel, call: ToolCall
     except Exception as exc:  # recorded on the tool call; the caller decides how to proceed
         call.status, call.error = ToolCallStatus.FAILED, f"{type(exc).__name__}: {exc}"[:500]
     call.duration_ms = int((time.perf_counter() - t0) * 1000)
+    # Observability: one structured line per tool call (arguments are not logged; ids and timing are).
+    _log.info(
+        "tool.call",
+        tool=spec.name,
+        status=call.status.value,
+        duration_ms=call.duration_ms,
+        attempt=call.attempt,
+        organization_id=str(call.organization_id),
+        conversation_id=str(call.conversation_id) if call.conversation_id else None,
+        execution_id=str(call.execution_id) if call.execution_id else None,
+        error=call.error,
+    )
     await ctx.db.flush()
     await _audit(ctx, spec, call, call.status.value)
     return ToolOutcome(call.status, call.result, call.error, call.id)

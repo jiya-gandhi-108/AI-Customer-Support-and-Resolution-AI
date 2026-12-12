@@ -1,7 +1,18 @@
 import uuid
 from datetime import datetime
 
-from sqlalchemy import Boolean, DateTime, Float, ForeignKey, Index, Integer, String, Text, UniqueConstraint
+from sqlalchemy import (
+    Boolean,
+    CheckConstraint,
+    DateTime,
+    Float,
+    ForeignKey,
+    Index,
+    Integer,
+    String,
+    Text,
+    UniqueConstraint,
+)
 from sqlalchemy.dialects.postgresql import ARRAY, JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -25,6 +36,8 @@ class Conversation(UUIDPk, Timestamps, TenantOwned, DemoFlag, Base):
         Index("ix_conversations_org_status_last", "organization_id", "status", "last_message_at"),
         Index("ix_conversations_org_assignee", "organization_id", "assigned_agent_id"),
         Index("ix_conversations_org_customer", "organization_id", "customer_id"),
+        Index("ix_conversations_org_csat", "organization_id", "csat_submitted_at"),
+        CheckConstraint("csat_score IS NULL OR csat_score BETWEEN 1 AND 5", name="csat_range"),
     )
 
     customer_id: Mapped[uuid.UUID] = mapped_column(
@@ -57,7 +70,9 @@ class Conversation(UUIDPk, Timestamps, TenantOwned, DemoFlag, Base):
     resolved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     escalation_reason: Mapped[str | None] = mapped_column(Text)
     handoff_summary: Mapped[dict | None] = mapped_column(JSONB)
-    csat_score: Mapped[int | None] = mapped_column(Integer)
+    csat_score: Mapped[int | None] = mapped_column(Integer)  # 1-5, only ever set by the customer
+    csat_comment: Mapped[str | None] = mapped_column(Text)
+    csat_submitted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     widget_session_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True), ForeignKey("widget_sessions.id", ondelete="SET NULL")
     )

@@ -2,6 +2,8 @@ from fastapi import APIRouter
 
 from app.api.routes import (
     ai,
+    analytics,
+    audit,
     auth,
     automation,
     conversations,
@@ -31,6 +33,8 @@ api_router.include_router(conversations.router)
 api_router.include_router(search.router)
 api_router.include_router(stream.router)
 api_router.include_router(ai.router)
+api_router.include_router(analytics.router)
+api_router.include_router(audit.router)
 api_router.include_router(gaps.router)
 api_router.include_router(knowledge.router)
 api_router.include_router(tools.router)

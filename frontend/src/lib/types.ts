@@ -314,3 +314,76 @@ export type WidgetAdmin = {
   provider: "widget"; public_key: string; snippet: string; identity_verification: { enabled: boolean };
   config: WidgetSettings; recent_sessions: WidgetSessionRow[];
 };
+
+// ---------------------------------------------------------------- Phase 9: analytics and audit
+export type MetricKind = "measured" | "evaluation" | "estimate";
+export type MetricUnit = "count" | "ratio" | "minutes" | "ms" | "score_5" | "score_1" | "tokens" | "usd";
+export type Metric = { value: number | null; n: number | null; kind: MetricKind; unit: MetricUnit; previous?: number | null };
+export type PeriodMeta = { start: string; end: string; timezone: string; days: number };
+export type KeyCount = { key: string; count: number };
+export type Insight = { kind: string; title: string; detail: string; evidence: Record<string, unknown>; link: string | null; severity: "info" | "warning" };
+export type DailyRow = Record<string, number | string | null> & { date: string };
+export type OverviewData = {
+  period: PeriodMeta; kpis: Record<string, Metric>; daily: DailyRow[]; categories: KeyCount[]; priorities: KeyCount[];
+  workload: { name: string; open: number; resolved: number }[];
+};
+export type SupportData = { period: PeriodMeta; metrics: Record<string, Metric>; daily: DailyRow[]; categories: KeyCount[]; priorities: KeyCount[] };
+export type EvaluationSummary = {
+  id: string; status: string; dataset: string; cases: number; provider: string | null; model: string | null;
+  human_reviewed_cases: number; started_at: string; finished_at: string | null; metrics: Record<string, { value: number | null; n: number }>;
+  per_language: Record<string, { value: number | null; n: number }>; failures: number; error: string | null;
+};
+export type AIData = {
+  period: PeriodMeta; metrics: Record<string, Metric>; daily: DailyRow[]; outcomes: KeyCount[]; quality_outcomes: KeyCount[];
+  providers: KeyCount[]; tokens: { input: number; output: number }; approvals: Record<string, number>;
+  tools: { tool: string; calls: number; succeeded: number; failed: number; blocked: number; success_rate: number | null; latency_p50_ms: number | null }[];
+  evaluation: EvaluationSummary | null; cost_note: string | null;
+};
+export type KnowledgeData = {
+  period: PeriodMeta; metrics: Record<string, Metric>; daily: DailyRow[]; signals: KeyCount[];
+  unanswered: { question: string; count: number }[]; top_gaps: { id: string; topic: string; conversations: number }[];
+  cited_articles: { document_id: string; title: string; category: string | null; citations: number }[];
+  most_retrieved_all_time: { document_id: string; title: string; category: string | null; retrievals: number }[];
+  never_retrieved: { document_id: string; title: string }[];
+};
+export type AgentRow = {
+  user_id: string; name: string; role: string; tickets_resolved: number; resolution_median_min: number | null; replies: number;
+  open_workload: number; csat: number | null; csat_n: number; sla_rate: number | null; escalation_rate: number | null; assigned_in_period: number;
+};
+export type ExecutionRow = {
+  id: string; conversation_id: string | null; trigger: string; status: string; outcome: string | null; outcome_reason: string | null;
+  started_at: string; duration_ms: number | null; intent: string | null; language: string | null; provider: string | null;
+  model: string | null; tokens: number; estimated_cost_usd: number | null; has_error: boolean;
+};
+export type TimelineEvent = { at: string; kind: string; label: string; node?: string; status?: string; duration_ms?: number; attempt?: number; audit_id?: number };
+export type ExecutionTrail = {
+  execution: ExecutionRow; graph_version: string; timeline: TimelineEvent[];
+  trail: {
+    original_message: { text: string | null; received_at: string | null; sender: string | null };
+    language: { code: string | null; detected: unknown };
+    normalized: string | null;
+    intents: { label: string; score: number }[];
+    entities: { type: string; value: string; normalized: string | null; verified: boolean | null; source: string | null; reason: string | null }[];
+    sentiment: { sentiment: string | null; urgency: string | null };
+    context: { summary: string | null; details: Record<string, unknown> | null };
+    knowledge: { document_id: string; title: string; section: string; score: number; keyword: number; semantic: number }[];
+    retrieval: { relevant: boolean | null; best_score: number | null; threshold: number | null };
+    plan: { action?: string; reason?: string; tool_calls?: { tool: string; args: Record<string, unknown> }[] } | null;
+    policy: { summary: string | null; decisions: unknown };
+    tool_calls: { id: string; tool: string; state_changing: boolean; arguments: Record<string, unknown>; status: string; policy_decision: Record<string, unknown> | null; result: unknown; error: string | null; attempt: number; duration_ms: number | null; requested_by: string; created_at: string }[];
+    approvals: { id: string; action: string; risk: string; status: string; decided_by: string | null; decided_at: string | null; note: string | null; requested_at: string }[];
+    response: { text: string | null; sent: boolean; sent_at: string | null; suggested: string | null; message_id: string | null };
+    quality: { outcome: string | null; score: number | null; failed_checks: string[]; dimensions: Record<string, { label: string; score: number; passed: boolean; evidence: string }> };
+    outcome: { outcome: string | null; reason: string | null; handoff: unknown; clarification: unknown };
+  };
+  debug: null | {
+    nodes: { sequence: number; node: string; status: string; started_at: string; duration_ms: number; attempt: number; model_provider: string | null; model_name: string | null; input_tokens: number; output_tokens: number; estimated_cost_usd: number | null; error: string | null; input_summary: unknown; output: unknown }[];
+    error: string | null; tokens: { input: number; output: number }; estimated_cost_usd: number | null; cost_known: boolean;
+    fallback_reason: string | null; state_keys: string[]; retries: number;
+  };
+};
+export type AuditLogRow = {
+  id: number; created_at: string; actor_type: string; actor: string | null; action: string; entity_type: string | null;
+  entity_id: string | null; conversation_id: string | null; execution_id: string | null; data: Record<string, unknown>;
+  request_id: string | null; row_hash: string;
+};

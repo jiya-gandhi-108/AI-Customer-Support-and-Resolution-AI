@@ -3,7 +3,7 @@ from pathlib import Path
 
 from app.models.enums import Intent
 
-DATASET = Path(__file__).resolve().parents[2] / "eval" / "datasets" / "understanding_v1.jsonl"
+DATASET = Path(__file__).resolve().parents[1] / "app" / "evaluation" / "datasets" / "understanding_v1.jsonl"
 CATEGORIES = {
     "clean",
     "minor_typo",
@@ -37,12 +37,8 @@ def test_dataset_is_well_formed_and_covers_required_categories():
 
 
 async def test_runner_scores_heuristic_baseline():
-    import importlib.util
-
-    spec = importlib.util.spec_from_file_location("run_understanding", DATASET.parents[1] / "run_understanding.py")
-    mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
     from app.ai.providers.heuristic import HeuristicProvider
+    from app.evaluation import understanding as mod
 
     cases = mod.load(DATASET)[:30]
     preds = [await mod.predict(HeuristicProvider(), c) for c in cases]

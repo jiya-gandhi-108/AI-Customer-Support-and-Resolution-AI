@@ -429,7 +429,14 @@ async def _seed_ai_history(org_id, customer_ids: list, now: datetime) -> int:
     from sqlalchemy import update
 
     from app.ai.runtime import run_message
-    from app.models import AgentExecution, KnowledgeGapEvent, KnowledgeGapRecord, ResponseQualityScore
+    from app.models import (
+        AgentExecution,
+        AgentTrace,
+        KnowledgeGapEvent,
+        KnowledgeGapRecord,
+        ResponseQualityScore,
+        ToolCall,
+    )
 
     created = []
     async with get_sessionmaker()() as db:
@@ -466,23 +473,42 @@ async def _seed_ai_history(org_id, customer_ids: list, now: datetime) -> int:
     async with get_sessionmaker()() as db:
         for days_ago, conv_id, _ in created:
             at = now - timedelta(days=days_ago, hours=3) + timedelta(minutes=1)
+            # Shift every record of this run by the same offset, so the audit timeline keeps its real order.
+            # (Audit log entries are append-only and keep their true write time.)
+            ran = await db.scalar(
+                select(func.min(AgentExecution.started_at)).where(AgentExecution.conversation_id == conv_id)
+            )
+            shift = (at - ran) if ran else timedelta(0)
+            ex_ids = select(AgentExecution.id).where(AgentExecution.conversation_id == conv_id)
+            await db.execute(
+                update(AgentTrace)
+                .where(AgentTrace.execution_id.in_(ex_ids))
+                .values(started_at=AgentTrace.started_at + shift)
+            )
             await db.execute(
                 update(AgentExecution)
                 .where(AgentExecution.conversation_id == conv_id)
-                .values(started_at=at, finished_at=at)
+                .values(started_at=AgentExecution.started_at + shift, finished_at=AgentExecution.finished_at + shift)
             )
             await db.execute(
-                update(KnowledgeGapEvent).where(KnowledgeGapEvent.conversation_id == conv_id).values(created_at=at)
+                update(ToolCall)
+                .where(ToolCall.conversation_id == conv_id)
+                .values(created_at=ToolCall.created_at + shift)
+            )
+            await db.execute(
+                update(KnowledgeGapEvent)
+                .where(KnowledgeGapEvent.conversation_id == conv_id)
+                .values(created_at=KnowledgeGapEvent.created_at + shift)
             )
             await db.execute(
                 update(ResponseQualityScore)
                 .where(ResponseQualityScore.conversation_id == conv_id)
-                .values(created_at=at)
+                .values(created_at=ResponseQualityScore.created_at + shift)
             )
             await db.execute(
                 update(Message)
                 .where(Message.conversation_id == conv_id, Message.sender_type != MessageSender.CUSTOMER)
-                .values(created_at=at)
+                .values(created_at=Message.created_at + shift)
             )
             await db.execute(update(Conversation).where(Conversation.id == conv_id).values(last_message_at=at))
             await db.execute(update(Ticket).where(Ticket.conversation_id == conv_id).values(is_demo=True))
@@ -542,6 +568,27 @@ async def _seed_operations(org_id, owner_id) -> dict:
         result = await sweep_org(db, org)
         await db.commit()
     return result
+
+
+async def _seed_evaluation(org_id, owner_id) -> None:
+    """Run the real understanding evaluation once so Analytics → AI shows measured intent/entity accuracy."""
+    from app.api.routes.analytics import _evaluate
+    from app.models import EvaluationRun
+
+    async with get_sessionmaker()() as db:
+        run = EvaluationRun(
+            organization_id=org_id,
+            name="Understanding evaluation",
+            run_type="understanding",
+            dataset_version="understanding_v1",
+            status="running",
+            model_config_={"provider": "heuristic", "model": "rules-v1", "requested_by": str(owner_id)},
+            started_at=datetime.now(UTC),
+        )
+        db.add(run)
+        await db.commit()
+        run_id = run.id
+    await _evaluate(run_id)
 
 
 async def _clear_existing(db) -> None:
@@ -802,7 +849,10 @@ async def seed() -> dict:
                     1 if thread[-1][0] == MessageSender.CUSTOMER and cstatus != ConversationStatus.RESOLVED else 0
                 )
                 conv.resolved_at = t if cstatus in (ConversationStatus.RESOLVED, ConversationStatus.ARCHIVED) else None
-                conv.csat_score = rng.choice([3, 4, 5, 5, 4]) if conv.resolved_at else None
+                # Demo workspace only (fictional data): ratings as if customers rated in the widget after resolution.
+                if conv.resolved_at and rng.random() < 0.75:
+                    conv.csat_score = rng.choice([2, 3, 4, 4, 5, 5, 5])
+                    conv.csat_submitted_at = conv.resolved_at + timedelta(minutes=rng.randint(3, 120))
                 conv_count += 1
 
             if i < 72:  # tickets
@@ -941,6 +991,7 @@ async def seed() -> dict:
             await ingest_document(did)
         ai_runs = await _seed_ai_history(org.id, [c.id for c in customers[:12]], now)
         sla = await _seed_operations(org.id, owner.id)
+        await _seed_evaluation(org.id, owner.id)
         return {
             "ai_questions_processed": ai_runs,
             "sla_sweep": sla,

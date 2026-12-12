@@ -284,7 +284,7 @@ async def test_talk_to_a_person_creates_a_ticket(client):
     conv = (await client.get("/api/conversations", headers=acc.headers)).json()["items"][0]
     assert conv["status"] == "escalated" and conv["handling_mode"] == "human" and conv["ticket_number"]
     resumed = (await init(client, w["public_key"], SHOP, session_token=h["X-Widget-Session"])).json()
-    assert resumed["conversation"] == {"status": "escalated", "with_human": True}
+    assert resumed["conversation"] == {"status": "escalated", "with_human": True, "rated": False}
 
 
 async def test_agent_replies_reach_the_widget_but_internal_notes_do_not(client):

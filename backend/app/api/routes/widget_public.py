@@ -14,7 +14,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import get_settings
-from app.core.errors import AppError, bad_request
+from app.core.errors import AppError, bad_request, conflict
 from app.core.ratelimit import client_ip, enforce_rate_limit
 from app.db.session import get_db, get_sessionmaker
 from app.models import (
@@ -95,9 +95,7 @@ async def init(
         "language": session.language or language,
         "test": session.is_test,
         "messages": await w.history(db, session),
-        "conversation": {"status": conv.status.value, "with_human": conv.handling_mode == HandlingMode.HUMAN}
-        if conv
-        else None,
+        "conversation": w.conversation_state(conv) if conv else None,
     }
 
 
@@ -294,6 +292,45 @@ async def identify(
     return {"verified": verified}
 
 
+class CsatIn(BaseModel):
+    score: int = Field(ge=1, le=5)
+    comment: str | None = Field(default=None, max_length=1000)
+
+
+@router.post("/csat")
+async def rate(
+    body: CsatIn,
+    request: Request,
+    x_widget_session: str | None = Header(default=None, alias="X-Widget-Session"),
+    origin: str | None = Depends(w.page_origin),
+    db: AsyncSession = Depends(get_db),
+):
+    """The visitor rates a resolved conversation (1–5). Once per conversation; this is the only way CSAT is set."""
+    s, cfg = await _session(request, x_widget_session, origin, db)
+    if not (cfg.enabled_features or {}).get("csat", True):
+        raise bad_request("csat_disabled", "Ratings aren't enabled for this chat")
+    conv = await db.get(Conversation, s.conversation_id) if s.conversation_id else None
+    if conv is None or conv.status != ConversationStatus.RESOLVED:
+        raise bad_request("not_resolved", "You can rate the conversation once it's resolved")
+    if conv.csat_score is not None:
+        raise conflict("already_rated", "Thanks — you've already rated this conversation")
+    conv.csat_score = body.score
+    conv.csat_comment = (body.comment or "").strip() or None
+    conv.csat_submitted_at = datetime.now(UTC)
+    await record_audit(
+        db,
+        organization_id=conv.organization_id,
+        actor_type="widget",
+        action="csat.submitted",
+        entity_type="conversation",
+        entity_id=conv.id,
+        conversation_id=conv.id,
+        data={"score": body.score, "test": conv.is_test},
+    )
+    await realtime.publish(conv.organization_id, "conversation.updated", {"id": str(conv.id)})
+    return {"rated": True}
+
+
 @router.post("/escalate")
 async def escalate(
     request: Request,
@@ -465,5 +502,5 @@ async def _widget_event(session_id: uuid.UUID, payload: dict) -> tuple[str, dict
             return "typing", {"from": data["sender_type"], "is_typing": bool(data.get("is_typing"))}
         if event == "conversation.updated":
             conv = await db.get(Conversation, s.conversation_id)
-            return "status", {"status": conv.status.value, "with_human": conv.handling_mode == HandlingMode.HUMAN}
+            return "status", w.conversation_state(conv)
     return None

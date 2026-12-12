@@ -1,8 +1,13 @@
 import type { Metadata } from "next";
-import { ModulePage } from "@/components/layout/module-page";
+import { Suspense } from "react";
+import { AuditView } from "@/components/audit/audit-view";
 
 export const metadata: Metadata = { title: "Audit Logs" };
 
 export default function Page() {
-  return <ModulePage href="/audit-logs" />;
+  return (
+    <Suspense>
+      <AuditView />
+    </Suspense>
+  );
 }

@@ -28,31 +28,36 @@
       typing: "typing", ai: "AI assistant", agent: "Support team", you: "You", failed: "Not sent — tap to retry",
       offline: "Connection lost. Reconnecting…", error: "Chat is unavailable right now.", test: "Test mode",
       tooBig: "That file is too large (max 5 MB).", badType: "Only images, PDFs and text files can be attached.", language: "Language",
-      slow: "You're sending messages too fast. Please wait a moment.", remove: "Remove", poweredBy: "Powered by ResolveAI" },
+      slow: "You're sending messages too fast. Please wait a moment.", remove: "Remove", poweredBy: "Powered by ResolveAI",
+      rate: "How did we do?", rateThanks: "Thanks for your feedback!", rateComment: "Anything to add? (optional)", rateSend: "Send rating", stars: "out of 5" },
     es: { open: "Abrir chat", close: "Cerrar chat", placeholder: "Escribe tu mensaje…", send: "Enviar", attach: "Adjuntar archivo",
       human: "Hablar con una persona", humanDone: "Una persona de nuestro equipo responderá aquí.", humanClosed: "Ahora estamos fuera de línea; una persona responderá aquí cuando volvamos.",
       typing: "escribiendo", ai: "Asistente de IA", agent: "Equipo de soporte", you: "Tú", failed: "No enviado: toca para reintentar",
       offline: "Conexión perdida. Reconectando…", error: "El chat no está disponible ahora.", test: "Modo de prueba",
       tooBig: "El archivo es demasiado grande (máx. 5 MB).", badType: "Solo se pueden adjuntar imágenes, PDF y archivos de texto.", language: "Idioma",
-      slow: "Estás enviando mensajes muy rápido. Espera un momento.", remove: "Quitar", poweredBy: "Con tecnología de ResolveAI" },
+      slow: "Estás enviando mensajes muy rápido. Espera un momento.", remove: "Quitar", poweredBy: "Con tecnología de ResolveAI",
+      rate: "¿Qué tal te atendimos?", rateThanks: "¡Gracias por tu opinión!", rateComment: "¿Algo que añadir? (opcional)", rateSend: "Enviar valoración", stars: "de 5" },
     fr: { open: "Ouvrir le chat", close: "Fermer le chat", placeholder: "Écrivez votre message…", send: "Envoyer", attach: "Joindre un fichier",
       human: "Parler à une personne", humanDone: "Une personne de notre équipe vous répondra ici.", humanClosed: "Nous sommes hors ligne ; une personne vous répondra ici à notre retour.",
       typing: "écrit", ai: "Assistant IA", agent: "Équipe support", you: "Vous", failed: "Non envoyé — touchez pour réessayer",
       offline: "Connexion perdue. Reconnexion…", error: "Le chat est indisponible pour le moment.", test: "Mode test",
       tooBig: "Fichier trop volumineux (5 Mo max).", badType: "Seuls les images, PDF et fichiers texte sont acceptés.", language: "Langue",
-      slow: "Vous envoyez des messages trop vite. Patientez un instant.", remove: "Retirer", poweredBy: "Propulsé par ResolveAI" },
+      slow: "Vous envoyez des messages trop vite. Patientez un instant.", remove: "Retirer", poweredBy: "Propulsé par ResolveAI",
+      rate: "Comment était notre aide ?", rateThanks: "Merci pour votre avis !", rateComment: "Un commentaire ? (facultatif)", rateSend: "Envoyer la note", stars: "sur 5" },
     de: { open: "Chat öffnen", close: "Chat schließen", placeholder: "Nachricht eingeben…", send: "Senden", attach: "Datei anhängen",
       human: "Mit einer Person sprechen", humanDone: "Eine Person aus unserem Team antwortet hier.", humanClosed: "Wir sind gerade offline – eine Person antwortet hier, sobald wir zurück sind.",
       typing: "schreibt", ai: "KI-Assistent", agent: "Support-Team", you: "Sie", failed: "Nicht gesendet – tippen zum Wiederholen",
       offline: "Verbindung verloren. Verbinde neu…", error: "Der Chat ist gerade nicht verfügbar.", test: "Testmodus",
       tooBig: "Die Datei ist zu groß (max. 5 MB).", badType: "Nur Bilder, PDFs und Textdateien sind erlaubt.", language: "Sprache",
-      slow: "Sie senden zu schnell. Bitte kurz warten.", remove: "Entfernen", poweredBy: "Bereitgestellt von ResolveAI" },
+      slow: "Sie senden zu schnell. Bitte kurz warten.", remove: "Entfernen", poweredBy: "Bereitgestellt von ResolveAI",
+      rate: "Wie war unser Support?", rateThanks: "Danke für Ihr Feedback!", rateComment: "Noch etwas? (optional)", rateSend: "Bewertung senden", stars: "von 5" },
     hi: { open: "चैट खोलें", close: "चैट बंद करें", placeholder: "अपना संदेश लिखें…", send: "भेजें", attach: "फ़ाइल जोड़ें",
       human: "किसी व्यक्ति से बात करें", humanDone: "हमारी टीम का कोई व्यक्ति यहीं जवाब देगा।", humanClosed: "हम अभी ऑफ़लाइन हैं — लौटने पर कोई व्यक्ति यहीं जवाब देगा।",
       typing: "लिख रहे हैं", ai: "AI सहायक", agent: "सहायता टीम", you: "आप", failed: "नहीं भेजा गया — फिर से कोशिश करें",
       offline: "कनेक्शन टूट गया। फिर से जोड़ रहे हैं…", error: "चैट अभी उपलब्ध नहीं है।", test: "टेस्ट मोड",
       tooBig: "फ़ाइल बहुत बड़ी है (अधिकतम 5 MB)।", badType: "केवल इमेज, PDF और टेक्स्ट फ़ाइलें जोड़ी जा सकती हैं।", language: "भाषा",
-      slow: "आप बहुत तेज़ी से संदेश भेज रहे हैं। थोड़ा रुकें।", remove: "हटाएँ", poweredBy: "ResolveAI द्वारा संचालित" },
+      slow: "आप बहुत तेज़ी से संदेश भेज रहे हैं। थोड़ा रुकें।", remove: "हटाएँ", poweredBy: "ResolveAI द्वारा संचालित",
+      rate: "हमारी सहायता कैसी रही?", rateThanks: "आपकी प्रतिक्रिया के लिए धन्यवाद!", rateComment: "कुछ और कहना है? (वैकल्पिक)", rateSend: "रेटिंग भेजें", stars: "में से 5" },
   };
 
   // ---------------------------------------------------------------- state
@@ -72,6 +77,8 @@
     stream: null,
     error: null,
     offline: false,
+    rating: 0,
+    rated: false,
   };
 
   function load() {
@@ -287,6 +294,13 @@
 
   function flashStay(text) { clearTimeout(flashTimer); state.error = text; render(); }
 
+  function rate(score) {
+    var comment = els.rateText ? els.rateText.value.trim() : "";
+    request("POST", "/csat", { score: score, comment: comment || null })
+      .then(function () { state.rated = true; if (state.conversation) state.conversation.rated = true; render(); })
+      .catch(function (err) { if (err.status === 409) { state.rated = true; render(); } else flash(err.message); });
+  }
+
   var flashTimer;
   function flash(text) {
     state.error = text;
@@ -388,6 +402,13 @@
       ".extra{display:flex;justify-content:space-between;align-items:center;padding:0 12px 8px;background:#fff;font-size:11px;color:#9ca3af}",
       ".human{border:1px solid #d1d5db;background:#fff;color:#374151;border-radius:999px;padding:4px 10px;font-size:12px;cursor:pointer}",
       ".human:hover{background:#f9fafb}.human:disabled{opacity:.5;cursor:default}",
+      ".rate{align-self:stretch;background:#fff;border:1px solid #e5e7eb;border-radius:12px;padding:10px 12px;text-align:center}",
+      ".rate p{margin:0 0 6px;font-weight:600;font-size:13px}",
+      ".stars{display:flex;justify-content:center;gap:4px}",
+      ".star{border:0;background:none;cursor:pointer;font-size:26px;line-height:1;color:#d1d5db;padding:2px}",
+      ".star.on{color:" + color + "}.star:focus-visible{outline:2px solid " + color + ";border-radius:4px}",
+      ".rate-text{width:100%;margin-top:8px;min-height:0}",
+      ".rate-send{margin-top:6px;border:0;background:" + color + ";color:" + fg + ";border-radius:8px;padding:6px 12px;font-size:13px;cursor:pointer}",
       ".sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}",
     ].join("\n");
   }
@@ -538,6 +559,26 @@
       }));
     });
     if (state.notice) els.log.appendChild(h("div", { class: "notice", text: state.notice }));
+    var conv = state.conversation;
+    if (cfg.features && cfg.features.csat && conv && conv.status === "resolved") {
+      if (conv.rated || state.rated) {
+        els.log.appendChild(h("div", { class: "notice", text: t("rateThanks") }));
+      } else {
+        var stars = [1, 2, 3, 4, 5].map(function (n) {
+          return h("button", { type: "button", class: "star" + (n <= state.rating ? " on" : ""), "aria-label": n + " " + t("stars"),
+            "aria-pressed": String(n === state.rating), text: "★", on: { click: function () { state.rating = n; render(); } } });
+        });
+        var card = h("div", { class: "rate", role: "group", "aria-label": t("rate") }, [h("p", { text: t("rate") }), h("div", { class: "stars" }, stars)]);
+        if (state.rating) {
+          els.rateText = els.rateText || h("textarea", { class: "rate-text", rows: "2", maxlength: "1000" });
+          els.rateText.setAttribute("placeholder", t("rateComment"));
+          els.rateText.setAttribute("aria-label", t("rateComment"));
+          card.appendChild(els.rateText);
+          card.appendChild(h("button", { type: "button", class: "rate-send", text: t("rateSend"), on: { click: function () { rate(state.rating); } } }));
+        }
+        els.log.appendChild(card);
+      }
+    }
     if (state.typing) {
       els.log.appendChild(h("div", { class: "row" }, [
         h("div", { class: "who", text: (state.typing === "ai" ? t("ai") : t("agent")) + " · " + t("typing") }),

@@ -52,9 +52,9 @@ def migrated_db(pgvector_available: bool):
     """Fresh database with all migrations applied. Skipped when Postgres+pgvector is unavailable."""
     if not pgvector_available:
         pytest.skip("PostgreSQL with the pgvector extension is required (run via docker compose or CI)")
+    from alembic import command
     from alembic.config import Config
 
-    from alembic import command
     from app.core.config import get_settings
 
     db_name = TEST_DATABASE_URL.rsplit("/", 1)[1]

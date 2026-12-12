@@ -51,6 +51,10 @@ target-version = "py312"
 select = ["E", "F", "I", "B", "UP", "ASYNC"]
 ignore = ["B008"]
 
+[tool.ruff.lint.isort]
+# The local alembic/ folder holds migrations; the import means the installed package.
+known-third-party = ["alembic"]
+
 [tool.ruff.lint.per-file-ignores]
 "alembic/versions/*" = ["E501", "W291"]
 # Multilingual pattern tables and templates read better unwrapped.

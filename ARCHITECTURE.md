@@ -240,7 +240,28 @@ customer message ─▶ (after commit) ─▶ run_message  [Redis lock per conve
 - **Test traffic.** `conversations.is_test` marks preview and test-mode chats. Quality, SLA and gap analytics
   exclude them.
 
-## 9. Security baseline
+## 9. Analytics and the AI decision audit trail (Phase 9)
+
+- **Analytics** (`app/analytics/service.py`): computed on request from operational tables for a period in the
+  workspace time zone.
+  - Each metric is `{value, n, kind, unit, previous}`.
+  - `kind` is `measured` (records), `evaluation` (labelled test set) or `estimate` (token prices).
+  - Rates with no denominator are `null`, never 0.
+  - Test conversations are excluded everywhere.
+- **Insights** (`app/analytics/insights.py`) are deterministic rules with minimum counts and attached evidence.
+- **CSAT** is written only by `POST /api/widget/csat`, once, after resolution.
+- **Evaluation runs** reuse `app/evaluation/understanding.py` (also the CLI) with the workspace's provider and store
+  an `evaluation_runs` row.
+- **Audit** (`app/api/routes/audit.py`):
+  - The trail joins the execution summary, node traces, the trigger and reply messages, tool calls, approvals, the
+    quality score and audit entries.
+  - The timeline is those records sorted by their own timestamps.
+  - `audit:debug` unlocks raw node I/O and full tool results.
+  - `audit_logs` is append-only (trigger) and hash-chained; `/audit/logs/verify` recomputes the chain.
+- **Observability:** `ai.node`, `ai.execution` and `tool.call` structured log lines carry the workspace,
+  conversation and execution IDs, latency, tokens and model, with no message text.
+
+## 10. Security baseline
 
 Argon2 password hashing · short-lived JWT access tokens + rotating refresh tokens · RBAC
 (Owner, Administrator, Support Manager, Support Agent, Viewer) enforced by permission strings ·
@@ -248,14 +269,14 @@ Redis rate limiting · strict CORS allowlist · Fernet-encrypted integration cre
 upload validation (MIME sniffing + size limits) · PII redaction in logs · origin allowlist for
 the widget.
 
-## 10. Observability
+## 11. Observability
 
 structlog JSON logs carry `request_id`, `organization_id`, `conversation_id` and `execution_id`.
 OpenTelemetry instrumentation for FastAPI, SQLAlchemy and outbound HTTP is configured through
 `OTEL_EXPORTER_OTLP_ENDPOINT` and stays off when that variable is unset. Token usage and cost
 are recorded per node in `agent_traces`.
 
-## 11. Phase plan
+## 12. Phase plan
 
 | Phase | Scope | Status |
 |------:|-------|--------|
@@ -267,5 +288,5 @@ are recorded per node in `agent_traces`.
 | 6 | Multilingual support, knowledge-gap detection | ✅ |
 | 7 | SLA prediction, automation | ✅ |
 | 8 | Chat widget, integrations | ✅ |
-| 9 | Analytics, observability, audit trail UI | ⏳ |
+| 9 | Analytics, observability, audit trail UI | ✅ |
 | 10 | Eval set (200+), security tests, deployment, docs | |
