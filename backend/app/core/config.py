@@ -107,7 +107,17 @@ class Settings(BaseSettings):
 
     @property
     def sync_database_url(self) -> str:
-        return self.database_url.replace("+asyncpg", "+psycopg")
+        """psycopg (migrations, sync tools) spells TLS the libpq way: sslmode=require, not asyncpg's ssl=require."""
+        from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
+
+        parts = urlsplit(self.database_url.replace("+asyncpg", "+psycopg"))
+        if not parts.query:
+            return urlunsplit(parts)
+        params = dict(parse_qsl(parts.query))
+        ssl = params.pop("ssl", None)
+        if ssl and ssl not in ("disable", "false") and "sslmode" not in params:
+            params["sslmode"] = "require" if ssl in ("true", "require") else ssl
+        return urlunsplit(parts._replace(query=urlencode(params)))
 
     @property
     def is_production(self) -> bool:

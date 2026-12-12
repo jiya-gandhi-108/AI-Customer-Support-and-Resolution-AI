@@ -330,3 +330,13 @@ def test_production_refuses_weak_or_missing_keys(monkeypatch):
         build()
     monkeypatch.setenv("ENCRYPTION_KEY", Fernet.generate_key().decode())
     assert build().is_production
+
+
+def test_managed_database_urls_work_for_both_drivers():
+    from app.core.config import Settings
+
+    neon = "postgresql://u:p@ep-x-pooler.neon.tech/neondb?sslmode=require&channel_binding=require"
+    s = Settings(database_url=neon)
+    assert s.database_url == "postgresql+asyncpg://u:p@ep-x-pooler.neon.tech/neondb?ssl=require"  # app (asyncpg)
+    assert s.sync_database_url == "postgresql+psycopg://u:p@ep-x-pooler.neon.tech/neondb?sslmode=require"  # migrations
+    assert Settings(database_url="postgres://u:p@h:5432/d").sync_database_url == "postgresql+psycopg://u:p@h:5432/d"
