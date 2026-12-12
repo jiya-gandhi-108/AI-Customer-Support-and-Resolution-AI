@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { GeistMono } from "geist/font/mono";
 import { GeistSans } from "geist/font/sans";
+import "@fontsource/syne/800.css";
 import { Providers } from "@/components/providers";
 import "./globals.css";
 

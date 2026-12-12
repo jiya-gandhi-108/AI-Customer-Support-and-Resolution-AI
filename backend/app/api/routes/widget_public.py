@@ -5,6 +5,7 @@ import json
 import uuid
 from collections.abc import AsyncIterator
 from datetime import UTC, datetime
+from typing import Literal
 
 from fastapi import APIRouter, BackgroundTasks, Depends, File, Header, Request, UploadFile
 from fastapi.responses import StreamingResponse
@@ -14,7 +15,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import get_settings
-from app.core.errors import AppError, bad_request, conflict
+from app.core.errors import AppError, bad_request, conflict, forbidden
 from app.core.ratelimit import client_ip, enforce_rate_limit
 from app.db.session import get_db, get_sessionmaker
 from app.models import (
@@ -50,6 +51,8 @@ class InitIn(BaseModel):
     key: str = Field(min_length=8, max_length=64)
     session_token: str | None = Field(default=None, max_length=200)
     language: str | None = Field(default=None, max_length=10)
+    # "hosted": the public support page (/support/<key>) on ResolveAI's own domain. Real chats, unlike the preview.
+    surface: Literal["widget", "hosted"] = "widget"
 
 
 @router.post("/init")
@@ -65,6 +68,12 @@ async def init(
     await enforce_rate_limit(f"widget:init:{w.ip_hash(ip)}", 30, 60)
     org, cfg = await w.workspace_for_key(db, body.key)
     preview = w.check_origin(cfg, origin)
+    if body.surface == "hosted":
+        if w.normalize_origin(origin) != w.app_origin():
+            raise forbidden("The support page only runs on its own address.")
+        if not (cfg.enabled_features or {}).get("hosted_page", True):
+            raise AppError(403, "hosted_page_disabled", "This support page is turned off.")
+        preview = False  # a real customer conversation (still labelled test while test mode is on)
     langs = [
         {"code": lang.code, "name": lang.name, "native_name": lang.native_name, "rtl": lang.is_rtl}
         for lang in await db.scalars(

@@ -311,7 +311,7 @@ export type WidgetSessionRow = {
   last_seen_at: string | null; conversation_id: string | null; blocked: boolean;
 };
 export type WidgetAdmin = {
-  provider: "widget"; public_key: string; snippet: string; identity_verification: { enabled: boolean };
+  provider: "widget"; public_key: string; snippet: string; hosted_url: string; identity_verification: { enabled: boolean };
   config: WidgetSettings; recent_sessions: WidgetSessionRow[];
 };
 

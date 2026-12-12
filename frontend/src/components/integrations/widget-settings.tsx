@@ -202,6 +202,7 @@ function WidgetEditor({ w, langs, categories }: { w: WidgetAdmin; langs: UseQuer
             <div className="flex flex-wrap gap-x-6 gap-y-2">
               <label className="flex items-center gap-2 text-sm"><Checkbox disabled={!manage} checked={form.enabled_features.attachments !== false} onChange={(e) => set("enabled_features", { ...form.enabled_features, attachments: e.target.checked })} />Visitors can attach files</label>
               <label className="flex items-center gap-2 text-sm"><Checkbox disabled={!manage} checked={form.enabled_features.human_escalation !== false} onChange={(e) => set("enabled_features", { ...form.enabled_features, human_escalation: e.target.checked })} />&ldquo;Talk to a person&rdquo; button</label>
+              <label className="flex items-center gap-2 text-sm"><Checkbox disabled={!manage} checked={form.enabled_features.hosted_page !== false} onChange={(e) => set("enabled_features", { ...form.enabled_features, hosted_page: e.target.checked })} />Public support page (shareable link)</label>
             </div>
             <Field label="Escalation contact (optional)" htmlFor="w-esc" error={errors.escalation_contact} hint="Shown to visitors who ask for a person outside business hours.">
               <Input id="w-esc" type="email" placeholder="help@yourstore.com" value={form.escalation_contact ?? ""} disabled={!manage} onChange={(e) => set("escalation_contact", e.target.value)} />
@@ -267,6 +268,25 @@ function WidgetEditor({ w, langs, categories }: { w: WidgetAdmin; langs: UseQuer
             <iframe key={previewKey} title="Widget preview" className="h-[560px] w-full rounded-lg border border-border bg-slate-100"
               src={`/widget-preview.html?key=${encodeURIComponent(w.public_key)}${reset ? "&reset=1" : ""}`}
               onLoad={() => setReset(false)} />
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <CardTitle>Public support page</CardTitle>
+            <CardDescription>No website needed: share this link in emails, on social media, in a QR code or on invoices. Customers chat with the same AI and team.</CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-3 text-sm">
+            {!w.config.is_enabled || w.config.enabled_features.hosted_page === false ? (
+              <p className="text-warning">{!w.config.is_enabled ? "Chat is turned off, so this page won't load." : "This page is turned off under Features."}</p>
+            ) : w.config.test_mode ? (
+              <p className="text-muted-foreground">Test mode is on: chats from this page are marked as test and left out of analytics.</p>
+            ) : null}
+            <div className="flex gap-2">
+              <Input readOnly value={w.hosted_url} aria-label="Support page link" className="font-mono text-xs" onFocus={(e) => e.currentTarget.select()} />
+              <Button variant="secondary" size="icon" aria-label="Copy link" onClick={() => copy(w.hosted_url, "Link")}><Copy className="size-4" /></Button>
+            </div>
+            <a className="inline-flex items-center gap-1 text-xs text-accent hover:underline" href={w.hosted_url} target="_blank" rel="noreferrer">Open the support page<ExternalLink className="size-3" /></a>
           </CardContent>
         </Card>
 

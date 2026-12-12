@@ -2,6 +2,7 @@
 
 import { PanelLeftClose, PanelLeftOpen } from "lucide-react";
 import Link from "next/link";
+import { Wordmark } from "@/components/ui/wordmark";
 import { usePathname } from "next/navigation";
 import { NAV_GROUPS, NAV_ITEMS } from "@/lib/navigation";
 import { cn } from "@/lib/utils";
@@ -18,11 +19,8 @@ export function Sidebar({ collapsed, onToggle }: { collapsed: boolean; onToggle:
       )}
     >
       <div className={cn("flex h-14 items-center border-b border-border", collapsed ? "justify-center" : "px-4")}>
-        <Link href="/overview" className="flex items-center gap-2 font-semibold text-foreground">
-          <span className="flex size-7 items-center justify-center rounded-md bg-accent text-xs font-bold text-white">
-            R
-          </span>
-          {!collapsed && <span className="tracking-tight">ResolveAI</span>}
+        <Link href="/overview" className="flex items-center">
+          <Wordmark short={collapsed} className="text-xl" />
         </Link>
       </div>
 

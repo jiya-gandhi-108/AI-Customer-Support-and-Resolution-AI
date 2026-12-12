@@ -2,6 +2,7 @@ import uuid
 from datetime import UTC, datetime, timedelta
 
 from fastapi import APIRouter, Cookie, Depends, Request, Response, status
+from pydantic import BaseModel, Field
 from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -153,6 +154,33 @@ async def logout(response: Response, db: AsyncSession = Depends(get_db), ra_refr
 
 @router.get("/me", response_model=MeOut)
 async def me(auth: AuthUser = Depends(get_auth_user), db: AsyncSession = Depends(get_db)):
+    return MeOut(user=UserOut.model_validate(auth.user), workspaces=await list_user_workspaces(db, auth.user.id))
+
+
+class ProfileIn(BaseModel):
+    full_name: str = Field(min_length=1, max_length=120)
+
+
+@router.patch("/me", response_model=MeOut)
+async def update_me(body: ProfileIn, auth: AuthUser = Depends(get_auth_user), db: AsyncSession = Depends(get_db)):
+    """Users edit their own display name (shown to teammates, and by first name to customers)."""
+    name = " ".join(body.full_name.split())
+    if not name:
+        raise bad_request("invalid_name", "Enter your name")
+    old = auth.user.full_name
+    auth.user.full_name = name
+    for ws in await list_user_workspaces(db, auth.user.id):
+        await record_audit(
+            db,
+            organization_id=uuid.UUID(str(ws.id)),
+            actor_type="user",
+            actor_user_id=auth.user.id,
+            action="user.profile_updated",
+            entity_type="user",
+            entity_id=auth.user.id,
+            data={"full_name": {"from": old, "to": name}},
+        )
+    await db.commit()
     return MeOut(user=UserOut.model_validate(auth.user), workspaces=await list_user_workspaces(db, auth.user.id))
 
 

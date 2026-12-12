@@ -17,6 +17,33 @@ import type { HandlingMode, Language, Workspace } from "@/lib/types";
 const TIMEZONES = ["UTC", "Asia/Kolkata", "Europe/London", "Europe/Berlin", "Europe/Madrid", "Europe/Paris", "America/New_York",
   "America/Chicago", "America/Los_Angeles", "America/Sao_Paulo", "Asia/Dubai", "Asia/Singapore", "Australia/Sydney"];
 
+function ProfileCard() {
+  const { user } = useSession();
+  const { updateProfile } = useAuth();
+  const toast = useToast();
+  const [name, setName] = useState(user.full_name);
+  const save = useMutation({
+    mutationFn: () => updateProfile({ full_name: name }),
+    onSuccess: () => toast.success("Name updated"),
+    onError: (e) => toast.error(errorMessage(e)),
+  });
+  const trimmed = name.trim().replace(/\s+/g, " ");
+  return (
+    <Card>
+      <CardHeader><CardTitle>Your profile</CardTitle><CardDescription>Shown to your team, and by first name to customers when you reply.</CardDescription></CardHeader>
+      <CardContent>
+        <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); save.mutate(); }}>
+          <Field label="Full name" htmlFor="me-name"><Input id="me-name" value={name} maxLength={120} onChange={(e) => setName(e.target.value)} /></Field>
+          <Field label="Email" htmlFor="me-email"><Input id="me-email" value={user.email} readOnly disabled /></Field>
+          <div className="flex justify-end">
+            <Button type="submit" disabled={!trimmed || trimmed === user.full_name || save.isPending}>{save.isPending ? "Saving…" : "Save name"}</Button>
+          </div>
+        </form>
+      </CardContent>
+    </Card>
+  );
+}
+
 function WorkspaceForm({ ws }: { ws: Workspace }) {
   const { refreshWorkspace, reloadWorkspaces } = useAuth();
   const { can } = useSession();
@@ -132,9 +159,9 @@ export function SettingsView() {
   const { workspace } = useSession();
   return (
     <>
-      <PageHeader title="Settings" description="Workspace profile, languages, AI defaults and system status." />
+      <PageHeader title="Settings" description="Your profile, workspace, languages, AI defaults and system status." />
       <div className="grid gap-6 lg:grid-cols-2">
-        <div className="space-y-6">{workspace && <WorkspaceForm key={workspace.id} ws={workspace} />}<SystemStatus /></div>
+        <div className="space-y-6"><ProfileCard />{workspace && <WorkspaceForm key={workspace.id} ws={workspace} />}<SystemStatus /></div>
         <LanguagesCard />
       </div>
     </>

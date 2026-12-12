@@ -112,3 +112,16 @@ async def test_language_settings(client):
     enabled = {lng["code"] for lng in r.json() if lng["is_enabled"]}
     assert enabled == {"en", "hi"}
     assert (await client.get("/api/workspace", headers=acc.headers)).json()["default_language"] == "hi"
+
+
+async def test_users_can_edit_their_display_name(client):
+    from tests.helpers import signup
+
+    acc = await signup(client)
+    r = await client.patch("/api/auth/me", json={"full_name": "  Jiya   Gandhi "}, headers=acc.headers)
+    assert r.status_code == 200 and r.json()["user"]["full_name"] == "Jiya Gandhi"
+    assert (await client.get("/api/auth/me", headers=acc.headers)).json()["user"]["full_name"] == "Jiya Gandhi"
+    assert (await client.patch("/api/auth/me", json={"full_name": "   "}, headers=acc.headers)).status_code == 400
+    assert (await client.patch("/api/auth/me", json={"full_name": "x" * 121}, headers=acc.headers)).status_code == 422
+    logs = (await client.get("/api/audit/logs", params={"action": "user.profile_updated"}, headers=acc.headers)).json()
+    assert logs["total"] == 1

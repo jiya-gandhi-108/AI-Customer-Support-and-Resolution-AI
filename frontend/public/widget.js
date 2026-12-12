@@ -18,8 +18,10 @@
   var KEY = script.getAttribute("data-workspace");
   if (!KEY) return console.warn("[ResolveAI] Missing data-workspace on the widget script tag.");
   var API = new URL(script.src, location.href).origin + "/api/widget";
-  var START_OPEN = script.getAttribute("data-open") === "true";
-  var STORE = "resolveai:" + KEY;
+  // data-mode="page": the full-screen public support page (/support/<key>), always open, no launcher.
+  var PAGE = script.getAttribute("data-mode") === "page";
+  var START_OPEN = PAGE || script.getAttribute("data-open") === "true";
+  var STORE = "resolveai:" + (PAGE ? "page:" : "") + KEY;
 
   // ---------------------------------------------------------------- strings
   var I18N = {
@@ -118,7 +120,7 @@
   }
 
   function init() {
-    return request("POST", "/init", { key: KEY, session_token: state.token, language: state.lang })
+    return request("POST", "/init", { key: KEY, session_token: state.token, language: state.lang, surface: PAGE ? "hosted" : "widget" })
       .then(function (data) {
         if (data.session_token) state.token = data.session_token;
         state.config = data.config;
@@ -386,6 +388,7 @@
       ".typing i{width:6px;height:6px;border-radius:50%;background:#9ca3af;animation:b 1.2s infinite}",
       ".typing i:nth-child(2){animation-delay:.15s}.typing i:nth-child(3){animation-delay:.3s}",
       "@keyframes b{0%,60%,100%{transform:translateY(0);opacity:.5}30%{transform:translateY(-4px);opacity:1}}",
+      PAGE ? ".panel{top:0;bottom:0;left:0;right:0;margin:0 auto;width:min(760px,100%);height:100%;border-radius:0;box-shadow:0 0 0 1px rgba(0,0,0,.06),0 8px 40px rgba(0,0,0,.08)}.launcher,.close-btn{display:none!important}" : "",
       "@media (prefers-reduced-motion:reduce){.typing i{animation:none}.launcher{transition:none}}",
       ".notice{align-self:center;font-size:12px;color:#374151;background:#eef2ff;border-radius:10px;padding:6px 10px;text-align:center}",
       ".error{background:#fef2f2;color:#991b1b;font-size:12px;padding:6px 16px}",
@@ -431,7 +434,7 @@
     if (cfg.logo_url && /^https:\/\//.test(cfg.logo_url)) headKids.push(h("img", { class: "logo", src: cfg.logo_url, alt: "" }));
     headKids.push(h("div", { style: "flex:1;min-width:0" }, [els.title, els.sub]));
     headKids.push(els.lang);
-    els.closeBtn = h("button", { class: "icon-btn", type: "button", on: { click: function () { toggle(false); } } }, [icon("close")]);
+    els.closeBtn = h("button", { class: "icon-btn close-btn", type: "button", on: { click: function () { toggle(false); } } }, [icon("close")]);
     headKids.push(els.closeBtn);
     els.testBar = h("div", { class: "test" });
     els.offline = h("div", { class: "banner" });
@@ -482,12 +485,13 @@
   }
 
   function toggle(force) {
+    if (PAGE) force = true;
     state.open = typeof force === "boolean" ? force : !state.open;
     if (state.open) state.unread = 0;
     persist();
     render();
     if (state.open) setTimeout(function () { els.input.focus(); }, 30);
-    else els.launcher.focus();
+    else if (!PAGE) els.launcher.focus();
   }
 
   function who(m) {

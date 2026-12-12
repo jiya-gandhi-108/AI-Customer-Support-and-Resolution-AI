@@ -2,6 +2,7 @@
 
 import { X } from "lucide-react";
 import Link from "next/link";
+import { Wordmark } from "@/components/ui/wordmark";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { Sidebar } from "@/components/layout/sidebar";
@@ -95,7 +96,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <div className="absolute inset-0 bg-slate-900/30" onClick={() => setMobileOpen(false)} />
             <nav className="absolute inset-y-0 left-0 w-64 overflow-y-auto border-r border-border bg-surface p-3">
               <div className="mb-3 flex items-center justify-between px-2">
-                <span className="font-semibold">ResolveAI</span>
+                <Wordmark className="text-lg" />
                 <button type="button" aria-label="Close navigation" onClick={() => setMobileOpen(false)}>
                   <X className="size-4" />
                 </button>

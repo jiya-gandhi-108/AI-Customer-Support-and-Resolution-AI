@@ -68,4 +68,8 @@ async def test_readiness_endpoint_reports_healthy(migrated_db):
     await dispose_engine()
     body = r.json()
     assert r.status_code == 200, body
-    assert body["checks"]["pgvector"]["ok"] and body["checks"]["migrations"]["revision"] == "0001"
+    from alembic.config import Config
+    from alembic.script import ScriptDirectory
+
+    head = ScriptDirectory.from_config(Config("alembic.ini")).get_current_head()
+    assert body["checks"]["pgvector"]["ok"] and body["checks"]["migrations"]["revision"] == head

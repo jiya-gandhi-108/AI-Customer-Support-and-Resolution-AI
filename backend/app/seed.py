@@ -56,7 +56,7 @@ SEED = 20261206
 DEMO_SLUG_PREFIX = "lumen-home-demo"
 DEMO_PASSWORD = "ResolveAI-demo-2026"
 DEMO_USERS = [
-    ("demo@resolveai.dev", "Dana Reyes", RoleName.OWNER),
+    ("demo@resolveai.dev", "Jiya Gandhi", RoleName.OWNER),
     ("manager@resolveai.dev", "Mia Chen", RoleName.SUPPORT_MANAGER),
     ("arun@resolveai.dev", "Arun Mehta", RoleName.SUPPORT_AGENT),
     ("sofia@resolveai.dev", "Sofía Martín", RoleName.SUPPORT_AGENT),

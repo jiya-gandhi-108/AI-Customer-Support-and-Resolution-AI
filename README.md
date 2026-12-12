@@ -87,6 +87,20 @@ make review who="You"   # human review of evaluation labels
 
 Current offline baselines and how to read them are in [eval/README.md](eval/README.md).
 
+## How customers reach you
+
+Every conversation, whatever its channel, goes through the same AI pipeline and shows up in the inbox.
+
+- **Website chat widget:** go to *Integrations → Website widget*, add your site under *Allowed websites*, and paste
+  the one-line `<script>` snippet before `</body>`. Then turn off test mode.
+- **Public support page:** the same chat on its own page at `https://<your-dashboard>/support/<public-key>`. It
+  needs no website, so you can share it in emails, on social profiles, in a QR code or on invoices. You'll find the
+  link under *Integrations → Website widget*. Turn it off under *Features*.
+- **Email:** under *Integrations → Email*, create an inbound address URL and point your email provider's
+  inbound webhook (for example SendGrid Inbound Parse or Mailgun Routes) at it. Incoming mail becomes conversations.
+- **Trying it yourself:** use *Test as customer* in the inbox, or open the support page link. Chats made in test
+  mode are labelled as tests and left out of analytics.
+
 ## Deployment
 
 - **One server with Docker:** `cp .env.production.example .env.production`, fill it in, then `make prod-up`. You get

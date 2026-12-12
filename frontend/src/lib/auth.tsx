@@ -26,6 +26,7 @@ type AuthContextValue = {
   switchWorkspace: (id: string) => Promise<void>;
   refreshWorkspace: () => Promise<void>;
   reloadWorkspaces: () => Promise<void>;
+  updateProfile: (data: { full_name: string }) => Promise<void>;
   can: (permission: string) => boolean;
 };
 
@@ -168,14 +169,20 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setState((s) => (s.status === "authenticated" ? { ...s, workspaces: list } : s));
   }, []);
 
+  const updateProfile = useCallback(async (data: { full_name: string }) => {
+    const me = await api<{ user: User }>("/auth/me", { method: "PATCH", body: data });
+    setState((s) => (s.status === "authenticated" ? { ...s, user: me.user } : s));
+    void queryClient.invalidateQueries({ queryKey: ["members"] });
+  }, [queryClient]);
+
   const can = useCallback(
     (permission: string) => state.status === "authenticated" && !!state.workspace?.permissions.includes(permission),
     [state],
   );
 
   const value = useMemo(
-    () => ({ state, login, register, acceptInvite, logout, switchWorkspace, refreshWorkspace, reloadWorkspaces, can }),
-    [state, login, register, acceptInvite, logout, switchWorkspace, refreshWorkspace, reloadWorkspaces, can],
+    () => ({ state, login, register, acceptInvite, logout, switchWorkspace, refreshWorkspace, reloadWorkspaces, updateProfile, can }),
+    [state, login, register, acceptInvite, logout, switchWorkspace, refreshWorkspace, reloadWorkspaces, updateProfile, can],
   );
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

@@ -357,3 +357,28 @@ async def test_same_origin_gets_fall_back_to_the_referer(client):
     r = await client.get("/api/widget/messages", headers=tok | {"Referer": "https://evil.example.net/page"})
     assert r.status_code == 403
     assert (await client.get("/api/widget/messages", headers=tok)).status_code == 403
+
+
+async def test_public_support_page_creates_real_conversations(client):
+    acc, w, _ = await visitor(client)
+    assert w["hosted_url"].endswith(f"/support/{w['public_key']}")
+    r = await client.post(
+        "/api/widget/init", json={"key": w["public_key"], "surface": "hosted"}, headers={"Origin": APP}
+    )
+    assert r.status_code == 200 and r.json()["test"] is False  # unlike the preview on the same origin
+    h = {"X-Widget-Session": r.json()["session_token"], "Origin": APP}
+    await send(client, h, "hello from the support page")
+    conv = next(
+        c for c in (await client.get("/api/conversations", headers=acc.headers)).json()["items"] if not c["is_test"]
+    )
+    assert conv["channel"] == "widget"
+    # Only on ResolveAI's own domain, and it can be switched off.
+    r = await client.post(
+        "/api/widget/init", json={"key": w["public_key"], "surface": "hosted"}, headers={"Origin": SHOP}
+    )
+    assert r.status_code == 403
+    await configure(client, acc, enabled_features={"attachments": True, "human_escalation": True, "hosted_page": False})
+    r = await client.post(
+        "/api/widget/init", json={"key": w["public_key"], "surface": "hosted"}, headers={"Origin": APP}
+    )
+    assert r.status_code == 403 and r.json()["error"]["code"] == "hosted_page_disabled"

@@ -528,7 +528,7 @@ class WidgetConfigIn(BaseModel):
     @field_validator("enabled_features")
     @classmethod
     def features(cls, v: dict) -> dict:
-        allowed = {"attachments", "human_escalation", "csat"}
+        allowed = {"attachments", "human_escalation", "csat", "hosted_page"}
         if set(v) - allowed:
             raise ValueError(f"Unknown feature(s): {', '.join(sorted(set(v) - allowed))}")
         return v
@@ -553,6 +553,7 @@ async def widget_config(ctx: TenantContext, db: AsyncSession) -> dict:
         "provider": "widget",
         "public_key": key,
         "snippet": f'<script src="{base}/widget.js" data-workspace="{key}" async></script>',
+        "hosted_url": f"{base}/support/{key}",
         "identity_verification": {"enabled": bool(row and row.encrypted_credentials)},
         "config": {
             "title": cfg.title,
