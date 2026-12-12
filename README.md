@@ -1,100 +1,136 @@
 # ResolveAI
 
-ResolveAI is a multi-tenant, AI-powered customer support and resolution platform. It understands
-messy customer language, retrieves verified policy and order data, performs authorized business
-operations with human approval where required, and checks whether each problem was actually resolved.
+ResolveAI is a multi-tenant, AI-powered customer support and resolution platform. It:
+- understands messy customer language (typos, slang, follow-ups, seven languages)
+- retrieves verified policies and real order data
+- performs permitted business operations, with human approval where money or risk is involved
+- tells customers accurately what has and hasn't been resolved
 
-**Stack:** Python 3.12 · FastAPI · SQLAlchemy 2 · Alembic · LangGraph · Google Gemini ·
-PostgreSQL 16 + pgvector · Redis · Celery · Next.js 16 · TypeScript · Tailwind CSS v4 · Recharts
+Every AI decision is evaluated, auditable and measured.
 
-See [ARCHITECTURE.md](ARCHITECTURE.md) for the system design and the phase plan.
+**Stack:** Python 3.12 · FastAPI · SQLAlchemy 2 · Alembic · LangGraph · Google Gemini · PostgreSQL 16 + pgvector ·
+Redis · Celery · Next.js 16 · TypeScript · Tailwind CSS v4 · Recharts · Docker
 
-## Status
+## What's inside
 
-Built phase by phase. Every phase is tested before the next one starts.
-
-| Phase | Scope | State |
-|------:|-------|-------|
-| 1 | Architecture, full 33-table schema + migration, API foundation, app shell, Docker, CI | ✅ done |
-| 2 | Auth + sessions, workspaces, team invites, RBAC, customers, tickets, live inbox, demo workspace | ✅ done |
-| 3 | AI understanding (typos, multi-intent, follow-ups, 7 languages), 16-node LangGraph, memory, clarify/hand-off, Copilot, traces, eval set | ✅ done |
-| 4 | Knowledge base (upload, FAQ, versions, playground), hybrid RAG with citations, 21-tool registry, policy-checked refunds/returns, approval gate, mock + REST commerce adapters | ✅ done |
-| 5 | Nine-dimension response quality engine (pass/review/block, thresholds, human calibration), approvals queue + follow-through, Copilot panel, draft policy check, AI Quality page | ✅ done |
-| 6 | Knowledge-gap detection (6 signals, topic grouping, coverage trend, draft → approve → publish, impact tracking), reply-language switching, agent translations, add languages, per-language quality | ✅ done |
-| 7 | SLA engine (business calendars, holidays, pause/resume, explained breach risk, alerts, escalation policies, workload + redistribution, compliance analytics) and automation rules (trigger → conditions → actions, templates, dry-run, history) | ✅ done |
-| 8 | Embeddable website chat widget (origin allowlist, signed identity, attachments, escalation, live preview) and integrations (Shopify, HubSpot, email in/out, REST) with encrypted credentials, test, sync and history | ✅ done |
-| 9 | Overview KPIs + charts + rule-based insights, Analytics (support, AI, knowledge, agents) with CSV export and measured intent/entity accuracy, customer CSAT, AI decision audit trail (17-point trail, timeline, debug view), hash-chain verification, structured observability logs | ✅ done |
-| 10 | Eval set (200+), security tests, deployment, docs | next |
-
-Pages for modules that are not built yet say so plainly. They never show placeholder numbers.
+| Area | Highlights |
+|------|------------|
+| **Inbox and tickets** | Live inbox (server-sent events), tickets with merge and bulk actions, customer 360°, AI / Copilot / Human modes, takeover, internal notes, translations |
+| **AI resolution** | 16-node LangGraph pipeline: normalization, language, intent (multi-intent), entities with verification, sentiment, ambiguity → clarification, planning, hybrid RAG with citations, policy validation, 21 tools, a quality gate and an audit record per run. Gemini, with a deterministic offline fallback |
+| **Control** | Refunds and other sensitive actions go to an approvals queue (approved by a different person); deterministic policy code decides money and eligibility; prompt-injection detection |
+| **Quality** | Every reply scored on nine dimensions (pass / review / block), human calibration, draft check for agents |
+| **Knowledge** | Uploads (PDF, DOCX, Markdown, HTML, CSV, TXT), FAQs, versions, typo-tolerant hybrid search; knowledge-gap detection → draft → review → publish |
+| **Operations** | SLA engine (business hours, holidays, pause/resume, explained breach risk, escalation, workload balancing); automation rules (trigger → conditions → actions, no code execution) |
+| **Channels** | Embeddable website chat widget (origin allowlist, signed identity, attachments, CSAT); email in and out; Shopify, HubSpot and REST order-system integrations |
+| **Insight** | Overview KPIs and charts, rule-based business insights with evidence, Analytics (support, AI, knowledge, agents) with CSV export, the AI decision audit trail (17-point trail, timeline, developer view), a tamper-evident audit log |
+| **Platform** | Workspaces, invitations, five roles with permission checks on every route, tenant isolation, encrypted credentials, structured logs, OpenTelemetry |
 
 ## Quick start (Docker)
 
 ```bash
-cp .env.example .env          # set SECRET_KEY; GEMINI_API_KEY is needed from Phase 3
-docker compose up -d --build
+cp .env.example .env
+make up                                   # docker compose up -d --build: db, redis, api, worker, beat, web
+docker compose exec api python -m app.seed   # optional: the demo workspace
 ```
 
-* Web app: http://localhost:3000
-* API docs: http://localhost:8000/api/docs
-* Readiness: http://localhost:8000/api/health/ready (Settings → System status shows the same data)
+* Dashboard: http://localhost:3000. Choose **Open the demo workspace**, or `demo@resolveai.dev` /
+  `ResolveAI-demo-2026`. Other demo users: `manager@`, `arun@`, `sofia@` and `viewer@resolveai.dev`, all with the same
+  password.
+* API docs (OpenAPI): http://localhost:8000/api/docs
+* Health: http://localhost:8000/api/health/ready
 
-The API container runs `alembic upgrade head` on start.
+The demo workspace **Lumen Home (Demo)** has:
+- 42 customers, 115 orders and 72 tickets
+- 40 conversations in 7 languages, including typo-heavy ones
+- AI-handled, human-handled and escalated conversations, plus 20 real AI runs
+- a knowledge base, SLA data and automation rules
 
-### Demo workspace
+Every demo record is flagged and labelled "Demo workspace · fictional data". Running the seed again replaces it.
 
-```bash
-docker compose exec api python -m app.seed      # or: cd backend && python -m app.seed
-```
-
-This creates **Lumen Home (Demo)** with 42 customers, 115 orders, 72 tickets and 40 conversations
-in 7 languages, including typo-heavy messages. Every record is flagged `is_demo`. Sign in at
-`/login` with **Open the demo workspace**, or use `demo@resolveai.dev` / `ResolveAI-demo-2026`.
-Other demo users: `manager@`, `arun@`, `sofia@` and `viewer@resolveai.dev`, all with the same
-password. Running the seed again replaces the demo workspace.
+**No API keys are needed to try it:** without them, ResolveAI uses its offline rules engine and mock commerce data,
+and says so in the app. See [docs/going-live.md](docs/going-live.md) to add Gemini, Shopify, HubSpot and email.
 
 ## Local development
 
 ```bash
 docker compose up -d db redis
 
-# API
-cd backend
+cd backend                                 # API
 python -m venv .venv && source .venv/bin/activate
 pip install -e ".[dev]"
 alembic upgrade head
-uvicorn app.main:app --reload --port 8000
+python -m app.seed                         # optional demo data
+AI_EXECUTION_MODE=inline uvicorn app.main:app --reload --port 8000
 
-# Web
-cd frontend
+cd frontend                                # dashboard (proxies /api to :8000)
 npm install
 npm run dev
 ```
 
-## AI configuration
-
-Put `GEMINI_API_KEY` in `.env`, and confirm the model names (`GEMINI_CHAT_MODEL` and others) in Google AI
-Studio, because Google renames them often. Without a key, ResolveAI runs on a rule-based fallback and shows
-that clearly in AI Agents. Optional `LLM_PRICE_INPUT_PER_M` / `LLM_PRICE_OUTPUT_PER_M` turn on cost
-estimates. `AI_EXECUTION_MODE=celery` runs AI work in the worker (the Docker default), `inline` runs it
-in the API process, and `off` disables it. Measure accuracy with `eval/run_understanding.py` (see
-`eval/README.md`).
-
-## Tests
+## Tests and evaluation
 
 ```bash
-cd backend && pytest -q          # migration tests need Postgres with pgvector (docker compose db)
-cd frontend && npm run lint && npm run typecheck && npm test
+make test               # backend pytest + frontend lint, typecheck, Vitest
+make eval               # understanding evaluation (209 labelled messages)
+make eval-scenarios     # 31 end-to-end scenarios against the test database
+make review who="You"   # human review of evaluation labels
 ```
 
-CI (`.github/workflows/ci.yml`) runs the backend suite against `pgvector/pgvector:pg16`. The job
-fails if any test is skipped, so the migration tests always run there.
+- **Backend:** 257 tests, plus 5 migration tests that need PostgreSQL with pgvector and always run in CI.
+- **Frontend:** 34 tests.
+- **CI** (`.github/workflows/ci.yml`) runs on every push:
+  - lint, format and type checks
+  - both test suites
+  - the scenario evaluation (unauthorized-action prevention must be 100 %)
+  - dependency audits and the production build
+  - `deploy-smoke`, which boots the production stack and checks it over HTTPS
+
+Current offline baselines and how to read them are in [eval/README.md](eval/README.md).
+
+## Deployment
+
+- **One server with Docker:** `cp .env.production.example .env.production`, fill it in, then `make prod-up`. You get
+  Caddy with automatic HTTPS, migrations run once, and the API, worker, beat and dashboard. Back up with `make backup`.
+- **Render:** the `render.yaml` blueprint.
+
+Full guide: [docs/deployment.md](docs/deployment.md).
+
+## Documentation
+
+| Document | Contents |
+|----------|----------|
+| [ARCHITECTURE.md](ARCHITECTURE.md) | System design, tenancy, the AI runtime, data model, every subsystem |
+| [docs/acceptance.md](docs/acceptance.md) | The 20 acceptance criteria, each with its automated evidence |
+| [docs/going-live.md](docs/going-live.md) | Adding Gemini, Shopify, HubSpot, email and REST credentials; installing the widget |
+| [docs/deployment.md](docs/deployment.md) | Production on a server or on Render; backups; operations |
+| [docs/security.md](docs/security.md) | Security controls and the tests that prove them |
+| [eval/README.md](eval/README.md) | Evaluation datasets, baselines, human review |
+| `docs/phase-1.md` … `docs/phase-10.md` | What each build phase delivered and verified |
 
 ## Repository layout
 
 ```
-backend/    FastAPI API, Celery worker, SQLAlchemy models, Alembic migrations, tests
+backend/    FastAPI API, LangGraph AI runtime, Celery worker, SQLAlchemy models, Alembic migrations, tests
+  app/evaluation/   evaluation datasets and scoring (shared by CLI, dashboard and CI)
 frontend/   Next.js dashboard; public/widget.js is the embeddable website chat widget
-eval/       Labelled evaluation dataset and runner (Phase 3+)
-docs/       Phase notes and runbooks
+eval/       evaluation CLI, human review tool, reports
+deploy/     Caddyfile and backup script for the production stack
+docs/       guides and phase notes
 ```
+
+## Status
+
+All 10 build phases are complete. Each phase was built and tested before the next started.
+
+| Phase | Scope |
+|------:|-------|
+| 1 | Architecture, full schema and migrations, API foundation, app shell, Docker, CI |
+| 2 | Auth and sessions, workspaces, invitations, roles, customers, tickets, live inbox, demo workspace |
+| 3 | AI understanding (typos, multi-intent, follow-ups, 7 languages), LangGraph pipeline, memory, clarification and hand-off, Copilot, traces |
+| 4 | Knowledge base and hybrid RAG with citations, tool registry, policy-checked refunds and returns, approvals, commerce adapters |
+| 5 | Nine-dimension response quality engine, approvals follow-through, Copilot panel, AI Quality page |
+| 6 | Knowledge-gap detection and publishing, reply-language switching, translations, more languages |
+| 7 | SLA engine and automation rules |
+| 8 | Website chat widget and integrations (Shopify, HubSpot, email, REST) |
+| 9 | Overview, Analytics, CSAT, AI decision audit trail, observability |
+| 10 | 209-case evaluation set and 31 end-to-end scenarios, security validation, production deployment, documentation |

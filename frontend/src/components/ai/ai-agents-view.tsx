@@ -20,7 +20,6 @@ import { humanize, relativeTime } from "@/lib/format";
 import { useRealtime } from "@/lib/realtime";
 import type { AISettings, ExecutionBrief, Page, ToolInfo } from "@/lib/types";
 
-const CURRENT_PHASE = 5;
 
 function Thresholds({ settings }: { settings: AISettings }) {
   const { can } = useSession();
@@ -105,7 +104,7 @@ export function AIAgentsView() {
 
       <Card className="mt-6">
         <CardHeader><CardTitle className="flex items-center gap-2"><Workflow className="size-4" />Resolution pipeline</CardTitle>
-          <CardDescription>The LangGraph steps, in order. Steps planned for later phases are recorded as skipped in every run, so traces already show the full path.</CardDescription></CardHeader>
+          <CardDescription>The LangGraph steps, in order. Steps that don&apos;t apply to a message (for example tool execution for a knowledge question) are recorded as skipped, so every trace shows the full path.</CardDescription></CardHeader>
         <CardContent>
           {!s ? <Skeleton className="h-40" /> : (
             <ol className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
@@ -113,7 +112,7 @@ export function AIAgentsView() {
                 <li key={p.node} className="rounded-md border border-border p-3">
                   <div className="flex items-center justify-between gap-2">
                     <span className="font-mono text-xs font-medium">{i + 1}. {p.node}</span>
-                    {p.phase <= CURRENT_PHASE ? <Badge tone="success">Active</Badge> : <Badge>Phase {p.phase}</Badge>}
+                    <Badge tone="success">Active</Badge>
                   </div>
                   <p className="mt-1 text-xs text-muted-foreground">{p.description}</p>
                 </li>

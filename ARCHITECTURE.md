@@ -261,7 +261,26 @@ customer message ─▶ (after commit) ─▶ run_message  [Redis lock per conve
 - **Observability:** `ai.node`, `ai.execution` and `tool.call` structured log lines carry the workspace,
   conversation and execution IDs, latency, tokens and model, with no message text.
 
-## 10. Security baseline
+## 10. Evaluation, security validation and deployment (Phase 10)
+
+- **Evaluation** (`app/evaluation/`):
+  - `understanding.py` scores 209 labelled messages without a database.
+  - `scenarios.py` runs 31 end-to-end scenarios, each in a fresh workspace with the demo knowledge base and its own
+    orders, and checks the result from the audit trail: plan, tools, reply, citations, escalation, quality.
+  - The same code backs the CLI, **Analytics → Run evaluation**, and the CI gate (unauthorized actions 100 %).
+  - Labels carry `human_reviewed`; `eval/review.py` records human review.
+- **Security** (`tests/test_security.py`, `docs/security.md`):
+  - an OpenAPI-driven route sweep and a cross-tenant sweep
+  - token tampering, privilege escalation, secret scanning and injection payloads
+  - SSRF guard (`app/integrations/netguard.py`), security headers, production key checks, dependency audits
+- **Deployment:**
+  - One image with roles (`docker-entrypoint.sh`: api, worker, beat, migrate, seed).
+  - `docker-compose.prod.yml`: Caddy (TLS) sends `/api` to FastAPI and the rest to Next.js; migrations run once in a
+    one-off service.
+  - A Render blueprint.
+  - CI `deploy-smoke` boots the production stack and checks it over HTTPS.
+
+## 11. Security baseline
 
 Argon2 password hashing · short-lived JWT access tokens + rotating refresh tokens · RBAC
 (Owner, Administrator, Support Manager, Support Agent, Viewer) enforced by permission strings ·
@@ -269,14 +288,14 @@ Redis rate limiting · strict CORS allowlist · Fernet-encrypted integration cre
 upload validation (MIME sniffing + size limits) · PII redaction in logs · origin allowlist for
 the widget.
 
-## 11. Observability
+## 12. Observability
 
 structlog JSON logs carry `request_id`, `organization_id`, `conversation_id` and `execution_id`.
 OpenTelemetry instrumentation for FastAPI, SQLAlchemy and outbound HTTP is configured through
 `OTEL_EXPORTER_OTLP_ENDPOINT` and stays off when that variable is unset. Token usage and cost
 are recorded per node in `agent_traces`.
 
-## 12. Phase plan
+## 13. Phase plan
 
 | Phase | Scope | Status |
 |------:|-------|--------|
@@ -289,4 +308,4 @@ are recorded per node in `agent_traces`.
 | 7 | SLA prediction, automation | ✅ |
 | 8 | Chat widget, integrations | ✅ |
 | 9 | Analytics, observability, audit trail UI | ✅ |
-| 10 | Eval set (200+), security tests, deployment, docs | |
+| 10 | Evaluation (200+), security validation, deployment, docs | ✅ |

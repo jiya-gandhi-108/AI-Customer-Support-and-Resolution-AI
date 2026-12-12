@@ -1,7 +1,7 @@
 "use client";
 
 import { keepPreviousData, useMutation, useQuery } from "@tanstack/react-query";
-import { BookOpen, FilePlus2, MessageSquarePlus, Search } from "lucide-react";
+import { BookOpen, FilePlus2, MessageSquarePlus, RefreshCw, Search } from "lucide-react";
 import { useState } from "react";
 import { GapsView } from "@/components/knowledge/gaps-view";
 import { DocumentDialog, FAQDialog, StatusBadge, UploadDialog } from "@/components/knowledge/knowledge-dialogs";
@@ -9,6 +9,7 @@ import { PageHeader } from "@/components/layout/page-header";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { ConfirmDialog } from "@/components/ui/confirm";
 import { EmptyState } from "@/components/ui/empty-state";
 import { ErrorState } from "@/components/ui/error-state";
 import { Input, Select } from "@/components/ui/input";
@@ -85,6 +86,13 @@ export function KnowledgeView() {
   const s = stats.data;
   const items = docs.data?.items ?? [];
   const [tab, setTab] = useState<"documents" | "gaps">("documents");
+  const [confirmReindex, setConfirmReindex] = useState(false);
+  const toast = useToast();
+  const reindex = useMutation({
+    mutationFn: () => api<{ status: string; embedding_model: string }>("/knowledge/reindex", { method: "POST" }),
+    onSuccess: (r) => toast.success(`Rebuilding the index with ${r.embedding_model}. Search keeps working meanwhile.`),
+    onError: (e) => toast.error(errorMessage(e)),
+  });
   const gapCount = useQuery({ queryKey: ["gaps", "list", { signal: "", status: "", page: 1 }], queryFn: () => api<Page<Gap>>("/knowledge/gaps", { query: { page: 1, page_size: 10 } }) });
 
   return (
@@ -92,10 +100,20 @@ export function KnowledgeView() {
       <PageHeader title="Knowledge Base" description="Documents the AI answers from. It never invents policies: no relevant source means a hand-off."
         actions={can("knowledge:write") && tab === "documents" ? (
           <>
+            {can("knowledge:publish") && (
+              <Button variant="ghost" disabled={reindex.isPending} onClick={() => setConfirmReindex(true)}
+                title="Re-embed every document with the current embedding model (needed after adding or changing the AI provider key)">
+                <RefreshCw className={reindex.isPending ? "animate-spin" : undefined} />Rebuild search index
+              </Button>
+            )}
             <Button variant="secondary" onClick={() => setFaq(true)}><MessageSquarePlus />Add FAQ</Button>
             <Button onClick={() => setUploading(true)}><FilePlus2 />Upload</Button>
           </>
         ) : undefined} />
+      <ConfirmDialog open={confirmReindex} onOpenChange={setConfirmReindex} confirmLabel="Rebuild"
+        title="Rebuild the search index?"
+        description="Every document is re-embedded with the current model. Do this after adding or changing the AI provider key. It runs in the background."
+        onConfirm={async () => { await reindex.mutateAsync(); }} />
 
       <div role="tablist" aria-label="Knowledge Base sections" className="mb-5 inline-flex rounded-md border border-border bg-surface-muted p-0.5">
         {([["documents", "Documents"], ["gaps", "Knowledge gaps"]] as const).map(([k, label]) => (
