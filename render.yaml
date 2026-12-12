@@ -8,7 +8,7 @@ databases:
   - name: resolveai-db
     databaseName: resolveai
     user: resolveai
-    plan: basic-256mb
+    # plan omitted: Render's default for a new database (0.1c-256mb); pick a larger one in the dashboard if needed
     postgresMajorVersion: "16"
 
 services:
@@ -67,6 +67,8 @@ services:
     dockerfilePath: ./Dockerfile
     plan: starter
     envVars:
+      - key: PORT
+        value: "3000"
       # Next.js bakes the /api proxy target in at build time; Render passes env vars as Docker build args.
       - key: API_INTERNAL_URL
         fromService: { type: web, name: resolveai-api, property: hostport }
