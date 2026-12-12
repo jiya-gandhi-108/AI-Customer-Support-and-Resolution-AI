@@ -213,3 +213,7 @@ class WidgetSession(UUIDPk, Timestamps, TenantOwned, Base):
     last_seen_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     blocked: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false", nullable=False)
+    conversation_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("conversations.id", ondelete="SET NULL")
+    )
+    message_count: Mapped[int] = mapped_column(Integer, default=0, server_default="0", nullable=False)

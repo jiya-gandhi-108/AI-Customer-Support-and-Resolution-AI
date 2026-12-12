@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex" />
+    <title>Widget preview</title>
+    <style>
+      body { margin: 0; font-family: ui-sans-serif, system-ui, sans-serif; background: #f1f5f9; color: #334155; min-height: 100vh; }
+      .page { max-width: 640px; margin: 0 auto; padding: 32px 24px; }
+      .bar { height: 14px; background: #e2e8f0; border-radius: 7px; margin: 12px 0; }
+      .bar.s { width: 60%; } .bar.m { width: 80%; }
+      .hero { height: 120px; background: #e2e8f0; border-radius: 12px; margin: 20px 0; }
+      p { font-size: 13px; color: #64748b; }
+    </style>
+  </head>
+  <body>
+    <div class="page">
+      <p>Preview of your website. Chats started here are test conversations: they're labelled in the inbox and left out of analytics.</p>
+      <div class="hero"></div>
+      <div class="bar m"></div><div class="bar"></div><div class="bar s"></div>
+    </div>
+    <script>
+      (function () {
+        var key = new URLSearchParams(location.search).get("key") || "";
+        if (!/^[A-Za-z0-9_-]{8,64}$/.test(key)) return;
+        // Settings are re-read on every load; "Start over" in the dashboard passes reset=1 for a new chat.
+        if (new URLSearchParams(location.search).get("reset") === "1") {
+          try { localStorage.removeItem("resolveai:" + key); } catch (e) {}
+        }
+        var s = document.createElement("script");
+        s.src = "/widget.js?v=" + Date.now();
+        s.async = true;
+        s.setAttribute("data-workspace", key);
+        s.setAttribute("data-open", "true");
+        document.body.appendChild(s);
+      })();
+    </script>
+  </body>
+</html>

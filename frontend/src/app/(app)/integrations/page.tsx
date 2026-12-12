@@ -1,8 +1,13 @@
 import type { Metadata } from "next";
-import { ModulePage } from "@/components/layout/module-page";
+import { Suspense } from "react";
+import { IntegrationsView } from "@/components/integrations/integrations-view";
 
 export const metadata: Metadata = { title: "Integrations" };
 
 export default function Page() {
-  return <ModulePage href="/integrations" />;
+  return (
+    <Suspense>
+      <IntegrationsView />
+    </Suspense>
+  );
 }

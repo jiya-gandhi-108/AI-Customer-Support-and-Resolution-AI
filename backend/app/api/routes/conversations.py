@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.deps import TenantContext, require
 from app.core.errors import bad_request, forbidden, not_found
 from app.db.session import get_db
+from app.integrations.email_delivery import maybe_deliver
 from app.models import Conversation, Customer, InternalNote, Message, Ticket, User
 from app.models.enums import (
     AIHandlingStatus,
@@ -378,6 +379,7 @@ async def send_agent_message(
     await realtime.publish(
         ctx.organization_id, "message.created", {"conversation_id": str(c.id), "message": out.model_dump(mode="json")}
     )
+    maybe_deliver(c.channel, ctx.organization_id, m.id)
     return out
 
 
@@ -619,4 +621,36 @@ async def typing(
             "name": ctx.user.full_name,
             "is_typing": body.is_typing,
         },
+    )
+
+
+@router.get("/{conv_id}/attachments/{att_id}")
+async def download_attachment(
+    conv_id: uuid.UUID,
+    att_id: str,
+    ctx: TenantContext = Depends(require("conversations:read")),
+    db: AsyncSession = Depends(get_db),
+):
+    """Serve a visitor upload to an agent. Only files referenced by a message in this workspace's conversation."""
+    from fastapi.responses import FileResponse
+
+    from app.widget.service import attachment_path
+
+    c = await _conv(db, ctx, conv_id)
+    rows = await db.scalars(
+        select(Message.attachments).where(
+            Message.conversation_id == c.id, Message.organization_id == ctx.organization_id
+        )
+    )
+    meta = next((a for atts in rows for a in (atts or []) if a.get("id") == att_id), None)
+    path = attachment_path(ctx.organization_id, att_id)
+    if meta is None or not path.is_file():
+        raise not_found("Attachment")
+    inline = str(meta.get("mime", "")).startswith("image/")
+    return FileResponse(
+        path,
+        media_type=meta.get("mime") or "application/octet-stream",
+        filename=meta.get("name") or att_id,
+        content_disposition_type="inline" if inline else "attachment",
+        headers={"X-Content-Type-Options": "nosniff", "Cache-Control": "private, no-store"},
     )

@@ -35,3 +35,12 @@ async def tickets_out(db: AsyncSession, org_id: uuid.UUID, tickets: list[Ticket]
         )
         for t in tickets
     ]
+
+
+def not_test(column):
+    """Filter for analytics: rows not tied to a widget test conversation (rows without a conversation count)."""
+    from sqlalchemy import or_, select
+
+    from app.models import Conversation
+
+    return or_(column.is_(None), column.not_in(select(Conversation.id).where(Conversation.is_test.is_(True))))

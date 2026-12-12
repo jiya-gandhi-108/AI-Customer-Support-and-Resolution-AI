@@ -22,8 +22,9 @@ Built phase by phase. Every phase is tested before the next one starts.
 | 5 | Nine-dimension response quality engine (pass/review/block, thresholds, human calibration), approvals queue + follow-through, Copilot panel, draft policy check, AI Quality page | ✅ done |
 | 6 | Knowledge-gap detection (6 signals, topic grouping, coverage trend, draft → approve → publish, impact tracking), reply-language switching, agent translations, add languages, per-language quality | ✅ done |
 | 7 | SLA engine (business calendars, holidays, pause/resume, explained breach risk, alerts, escalation policies, workload + redistribution, compliance analytics) and automation rules (trigger → conditions → actions, templates, dry-run, history) | ✅ done |
-| 8 | Website chat widget + integrations | next |
-| 9–10 | Multilingual + knowledge gaps, SLA + automation, widget + integrations, analytics + audit, hardening + deploy | planned |
+| 8 | Embeddable website chat widget (origin allowlist, signed identity, attachments, escalation, live preview) and integrations (Shopify, HubSpot, email in/out, REST) with encrypted credentials, test, sync and history | ✅ done |
+| 9 | Analytics, observability, audit trail | next |
+| 10 | Eval set (200+), security tests, deployment, docs | planned |
 
 Pages for modules that are not built yet say so plainly. They never show placeholder numbers.
 
@@ -93,8 +94,7 @@ fails if any test is skipped, so the migration tests always run there.
 
 ```
 backend/    FastAPI API, Celery worker, SQLAlchemy models, Alembic migrations, tests
-frontend/   Next.js dashboard
-widget/     Embeddable website chat widget (Phase 8)
+frontend/   Next.js dashboard; public/widget.js is the embeddable website chat widget
 eval/       Labelled evaluation dataset and runner (Phase 3+)
 docs/       Phase notes and runbooks
 ```

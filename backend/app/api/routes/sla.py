@@ -19,6 +19,7 @@ from app.db.session import get_db
 from app.models import OrganizationMember, SLAEvent, SLAPolicy, Ticket, User
 from app.models.enums import MemberStatus, RoleName, SLAEventType
 from app.services.audit import record_audit
+from app.services.serialize import not_test
 from app.sla.engine import (
     CLOSED,
     DEFAULT_CAPACITY,
@@ -499,13 +500,17 @@ async def analytics(
                 Ticket.resolved_at >= since,
                 Ticket.resolution_due_at.is_not(None),
                 Ticket.merged_into_id.is_(None),
+                not_test(Ticket.conversation_id),
             )
         )
     ).all()
     first = (
         await db.execute(
             select(Ticket.first_response_at, Ticket.first_response_due_at, Ticket.created_at).where(
-                Ticket.organization_id == org, Ticket.created_at >= since, Ticket.first_response_due_at.is_not(None)
+                Ticket.organization_id == org,
+                Ticket.created_at >= since,
+                Ticket.first_response_due_at.is_not(None),
+                not_test(Ticket.conversation_id),
             )
         )
     ).all()

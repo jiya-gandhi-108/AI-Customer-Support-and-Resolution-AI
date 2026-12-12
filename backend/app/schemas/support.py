@@ -233,6 +233,7 @@ class ConversationOut(ORM):
     pending_question: dict | None = None
     created_at: datetime
     is_demo: bool
+    is_test: bool = False
     customer: CustomerBrief
     assigned_agent: AgentBrief | None = None
     last_message_preview: str | None = None

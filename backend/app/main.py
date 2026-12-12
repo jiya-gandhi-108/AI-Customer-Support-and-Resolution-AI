@@ -82,6 +82,32 @@ def create_app() -> FastAPI:
         )
         return response
 
+    @app.middleware("http")
+    async def widget_cors(request: Request, call_next):
+        """The public widget API is called from customers' websites. Origins are checked per workspace inside each
+        endpoint (allow-list); here we only echo the origin so the browser can read the (allowed or refused) answer.
+        No cookies or credentials are ever accepted on these routes."""
+        if not request.url.path.startswith("/api/widget"):
+            return await call_next(request)
+        origin = request.headers.get("origin")
+        headers = {
+            "Access-Control-Allow-Origin": origin or "*",
+            "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+            "Access-Control-Allow-Headers": "Content-Type, X-Widget-Session",
+            "Access-Control-Max-Age": "600",
+            "Vary": "Origin",
+        }
+        if request.method == "OPTIONS":
+            from starlette.responses import Response
+
+            return Response(status_code=204, headers=headers)
+        response = await call_next(request)
+        for k, v in headers.items():
+            response.headers[k] = v
+        if "access-control-allow-credentials" in response.headers:
+            del response.headers["access-control-allow-credentials"]
+        return response
+
     @app.exception_handler(StarletteHTTPException)
     async def http_error(request: Request, exc: StarletteHTTPException):
         detail = exc.detail

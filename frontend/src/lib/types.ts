@@ -74,7 +74,7 @@ export type Conversation = {
   id: string; channel: string; status: ConversationStatus; handling_mode: HandlingMode; priority: Priority;
   sentiment: Sentiment | null; category: string | null; subject: string | null; language: string | null;
   summary: string | null; unread_count: number; last_message_at: string | null; first_response_at: string | null;
-  resolved_at: string | null; escalation_reason: string | null; created_at: string; is_demo: boolean;
+  resolved_at: string | null; escalation_reason: string | null; created_at: string; is_demo: boolean; is_test?: boolean;
   handoff_summary: HandoffSummary | null; pending_question: PendingQuestion | null;
   customer: CustomerBrief; assigned_agent: AgentBrief | null; last_message_preview: string | null;
   last_message_sender: MessageSender | null; ticket_id: string | null; ticket_number: number | null;
@@ -281,3 +281,36 @@ export type AutomationExecution = {
   status: string; error: string | null; actions_result: Record<string, unknown>[]; duration_ms: number | null; created_at: string;
 };
 export type AppNotification = { id: string; type: string; title: string; body: string | null; link: string | null; data: Record<string, unknown>; read_at: string | null; created_at: string };
+
+// ---------------------------------------------------------------- Phase 8: integrations and widget
+export type IntegrationStatus = "connected" | "disconnected" | "error" | "unavailable" | "syncing";
+export type IntegrationItem = {
+  provider: string; name: string; category: string; description: string;
+  status: IntegrationStatus; detail: string | null; available: boolean;
+};
+export type IntegrationCatalogue = { categories: Record<string, string>; items: IntegrationItem[] };
+export type IntegrationField = { key: string; label: string; secret: boolean; required: boolean; placeholder: string | null; help: string | null };
+export type IntegrationHistory = { at: string; kind: string; ok: boolean; detail: string; stats: Record<string, number>; user_id: string | null };
+export type IntegrationDetail = {
+  provider: string; name: string; category: string; description: string; can_sync: boolean;
+  status: IntegrationStatus; fields: IntegrationField[];
+  config: Record<string, string | null>; secrets: Record<string, { set: boolean; hint: string | null }>;
+  last_sync_at: string | null; last_error: string | null; history: IntegrationHistory[];
+  inbound: { configured: boolean } | null;
+  test?: { ok: boolean; detail: string }; sync?: { ok: boolean; stats: Record<string, number> };
+};
+export type WidgetSettings = {
+  title: string; welcome_message: string; brand_color: string; logo_url: string | null;
+  position: "bottom-right" | "bottom-left"; supported_languages: string[]; handling_mode: "ai" | "copilot" | "human";
+  knowledge_categories: string[]; business_hours: Record<string, [string, string][]>; escalation_contact: string | null;
+  enabled_features: Record<string, boolean>; allowed_origins: string[]; is_enabled: boolean; test_mode: boolean;
+  rate_limit_per_minute: number;
+};
+export type WidgetSessionRow = {
+  id: string; origin: string; test: boolean; messages: number; language: string | null;
+  last_seen_at: string | null; conversation_id: string | null; blocked: boolean;
+};
+export type WidgetAdmin = {
+  provider: "widget"; public_key: string; snippet: string; identity_verification: { enabled: boolean };
+  config: WidgetSettings; recent_sessions: WidgetSessionRow[];
+};

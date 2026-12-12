@@ -1,7 +1,7 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { AlertTriangle, Bot, CheckCircle2, FlaskConical, Lock, MessageSquare, Pencil, RotateCcw, Send, ShieldCheck, Sparkles } from "lucide-react";
+import { AlertTriangle, Bot, CheckCircle2, FlaskConical, Lock, Mail, MessageSquare, Paperclip, Pencil, RotateCcw, Send, ShieldCheck, Sparkles } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { MessageAnnotationsView } from "@/components/ai/annotations";
@@ -19,7 +19,7 @@ import { ErrorState } from "@/components/ui/error-state";
 import { Field, Select, Textarea } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useToast } from "@/components/ui/toast";
-import { api, errorMessage } from "@/lib/api";
+import { api, apiBlob, errorMessage } from "@/lib/api";
 import { useSession } from "@/lib/auth";
 import { dateTime, humanize, languageName } from "@/lib/format";
 import { useAssignableAgents } from "@/lib/queries";
@@ -54,6 +54,8 @@ function MessageBubble({ m, mine, customerName, onEdit, onTrace, conversationId 
         )}>
           {text}
         </div>
+        {m.attachments?.length > 0 && <Attachments items={m.attachments as AttachmentMeta[]} conversationId={conversationId} />}
+        {!fromCustomer && <EmailDelivery ann={m.ai_annotations} />}
         {fromCustomer && <Translation m={m} conversationId={conversationId} />}
         {fromCustomer && (
           <MessageAnnotationsView ann={m.ai_annotations as MessageAnnotations | null} normalized={m.normalized_text}
@@ -78,6 +80,52 @@ function MessageBubble({ m, mine, customerName, onEdit, onTrace, conversationId 
         )}
       </div>
     </div>
+  );
+}
+
+type AttachmentMeta = { id: string; name?: string; mime?: string; size?: number };
+
+/** Visitor uploads, fetched with the agent's credentials (never a public link). */
+function Attachments({ items, conversationId }: { items: AttachmentMeta[]; conversationId: string }) {
+  const toast = useToast();
+  const [busy, setBusy] = useState<string | null>(null);
+  const open = async (a: AttachmentMeta) => {
+    setBusy(a.id);
+    try {
+      const url = URL.createObjectURL(await apiBlob(`/conversations/${conversationId}/attachments/${a.id}`));
+      const link = document.createElement("a");
+      link.href = url;
+      if (a.mime?.startsWith("image/") || a.mime === "application/pdf") link.target = "_blank";
+      else link.download = a.name ?? "attachment";
+      link.rel = "noopener";
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    } catch (e) { toast.error(errorMessage(e)); } finally { setBusy(null); }
+  };
+  return (
+    <div className="mt-1 flex flex-wrap gap-1.5">
+      {items.map((a) => (
+        <button key={a.id} type="button" onClick={() => open(a)} disabled={busy === a.id}
+          className="inline-flex items-center gap-1 rounded-md border border-border bg-surface px-2 py-1 text-xs hover:bg-surface-muted disabled:opacity-60">
+          <Paperclip className="size-3" />{a.name ?? "Attachment"}
+          {a.size ? <span className="text-muted-foreground">· {a.size < 1024 * 1024 ? `${Math.max(1, Math.round(a.size / 1024))} KB` : `${(a.size / 1048576).toFixed(1)} MB`}</span> : null}
+          {busy === a.id && <span className="text-muted-foreground">…</span>}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/** Outcome of sending a reply by email: shown honestly, including "not sent". */
+function EmailDelivery({ ann }: { ann: Record<string, unknown> | null }) {
+  const d = ann?.email_delivery as { status: string; detail?: string } | undefined;
+  if (!d) return null;
+  const label = d.status === "sent" ? "Emailed to customer" : d.status === "not_configured" ? "Not emailed: email isn't connected" : `Email failed${d.detail ? ` (${d.detail})` : ""}`;
+  return (
+    <p className={cn("mt-1 inline-flex items-center gap-1 text-[11px]", d.status === "sent" ? "text-muted-foreground" : "text-danger")}>
+      <Mail className="size-3" />{label}
+      {d.status !== "sent" && <Link href="/integrations" className="ml-1 underline">Integrations</Link>}
+    </p>
   );
 }
 
@@ -254,6 +302,7 @@ export function ConversationPane({ id }: { id: string }) {
               {c.language && <span>· {languageName(c.language)}</span>}
               {c.ticket_number && <Link href={`/tickets/${c.ticket_id}`} className="text-accent hover:underline">· Ticket #{c.ticket_number}</Link>}
               {c.is_demo && <Badge tone="warning">Demo data</Badge>}
+              {c.is_test && <Badge tone="accent" title="Started from the widget preview or in test mode; left out of analytics">Test</Badge>}
             </div>
           </div>
           {canReply && (

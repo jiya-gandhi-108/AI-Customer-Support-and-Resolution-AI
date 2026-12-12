@@ -20,6 +20,7 @@ from app.models import AgentExecution, Conversation, Customer, ResponseQualitySc
 from app.models.enums import QualityOutcome
 from app.schemas.common import Page
 from app.services.audit import record_audit
+from app.services.serialize import not_test
 
 router = APIRouter(prefix="/quality", tags=["quality"])
 
@@ -155,6 +156,7 @@ async def summary(
             select(ResponseQualityScore).where(
                 ResponseQualityScore.organization_id == ctx.organization_id,
                 ResponseQualityScore.created_at >= since,
+                not_test(ResponseQualityScore.conversation_id),
             )
         )
     ).all()
@@ -223,6 +225,7 @@ async def get_calibration(ctx: TenantContext = Depends(require("quality:read")),
             ).where(
                 ResponseQualityScore.organization_id == ctx.organization_id,
                 ResponseQualityScore.human_label.is_not(None),
+                not_test(ResponseQualityScore.conversation_id),
             )
         )
     ).all()

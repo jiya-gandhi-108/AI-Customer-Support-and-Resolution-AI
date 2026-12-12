@@ -22,5 +22,12 @@ async def get_adapter(db: AsyncSession, organization_id: uuid.UUID) -> CommerceA
         )
     )
     if integ and integ.encrypted_credentials and integ.config.get("base_url"):
-        return RestCommerceAdapter(integ.config["base_url"], decrypt(integ.encrypted_credentials))
+        raw = decrypt(integ.encrypted_credentials)
+        try:
+            import json
+
+            api_key = json.loads(raw).get("api_key", "")
+        except ValueError:
+            api_key = raw  # credentials saved before Phase 8 were the bare key
+        return RestCommerceAdapter(integ.config["base_url"], api_key)
     return MockCommerceAdapter(db, organization_id)

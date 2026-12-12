@@ -159,6 +159,8 @@ async def record_gap_signals(db: AsyncSession, state: dict, execution_id: uuid.U
     conv_id = uuid.UUID(state["conversation_id"])
     msg_id = uuid.UUID(state["message_id"])
     u = state.get("understanding") or {}
+    if await db.scalar(select(Conversation.is_test).where(Conversation.id == conv_id)):
+        return []  # widget test chats don't create knowledge-gap work
 
     # Previous AI reply and the customer question it answered (for "that didn't help" follow-ups).
     prev_ai = await db.scalar(

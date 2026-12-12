@@ -100,6 +100,9 @@ async def after_approved(
         await db.flush()
         await db.refresh(msg)
         message_id = msg.id
+        from app.integrations.email_delivery import maybe_deliver
+
+        maybe_deliver(conv.channel, org.id, msg.id)
         conv.last_message_at = now
         conv.status = ConversationStatus.WAITING_FOR_CUSTOMER
         ticket = await db.scalar(

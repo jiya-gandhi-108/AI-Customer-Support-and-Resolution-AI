@@ -138,7 +138,8 @@ async def _load(organization_id: uuid.UUID, conversation_id: uuid.UUID, message_
             "conversation_id": str(conv.id),
             "message_id": str(msg.id),
             "customer_id": str(conv.customer_id),
-            "customer_name": customer.name if customer else "",
+            # Anonymous website visitors have a placeholder name: never greet them by it.
+            "customer_name": "" if not customer or (customer.attributes or {}).get("anonymous") else customer.name,
             "original_text": msg.original_text,
             "handling_mode": conv.handling_mode.value,
             "workspace_default_language": org.default_language,
@@ -147,6 +148,7 @@ async def _load(organization_id: uuid.UUID, conversation_id: uuid.UUID, message_
             "enabled_languages": list(langs) or [org.default_language],
             "thresholds": settings["thresholds"],
             "quality_settings": settings["quality"],
+            "knowledge_categories": await _widget_categories(db, conv),
             "history": history,
             "pending_question": conv.pending_question,
             "entity_memory": conv.entity_memory or {},
@@ -159,6 +161,19 @@ async def _load(organization_id: uuid.UUID, conversation_id: uuid.UUID, message_
             "_org_settings": org.settings or {},
         }
         return state, execution.id, conv.customer_id
+
+
+async def _widget_categories(db, conv: Conversation) -> list[str]:
+    """Widget conversations may be limited to the knowledge categories the business made public."""
+    from app.models import WidgetConfiguration
+    from app.models.enums import Channel
+
+    if conv.channel != Channel.WIDGET:
+        return []
+    cfg = await db.scalar(
+        select(WidgetConfiguration).where(WidgetConfiguration.organization_id == conv.organization_id)
+    )
+    return list(cfg.knowledge_categories or []) if cfg else []
 
 
 def _merge_memory(memory: dict, state: GraphState) -> dict:
@@ -417,8 +432,12 @@ def make_persister(execution_id: uuid.UUID):
                 await dispatch(db, org_id, "ticket.created", ticket_id=ticket.id)
             if any(c.startswith("handed off") for c in changes):
                 await dispatch(db, org_id, "conversation.escalated", conversation_id=conv.id)
+            channel = conv.channel
             await db.commit()
         if sent_message_id:
+            from app.integrations.email_delivery import maybe_deliver
+
+            maybe_deliver(channel, org_id, sent_message_id)
             await realtime.publish(
                 org_id, "message.created", {"conversation_id": str(conv_id), "message_id": str(sent_message_id)}
             )
@@ -582,11 +601,17 @@ async def run_message(
 ) -> uuid.UUID | None:
     lock = get_redis().lock(f"ai-lock:{conversation_id}", timeout=180, blocking_timeout=90)
     acquired = await lock.acquire()
+    loaded = None
     try:
         loaded = await _load(organization_id, conversation_id, message_id, trigger)
         if loaded is None:
             return None
         state, execution_id, customer_id = loaded
+        await realtime.publish(
+            organization_id,
+            "typing",
+            {"conversation_id": str(conversation_id), "sender_type": "ai", "name": "AI assistant", "is_typing": True},
+        )
         graph = build_graph(make_persister(execution_id), make_auditor(execution_id))
         config = {
             "configurable": {
@@ -611,6 +636,17 @@ async def run_message(
                 await db.commit()
         return execution_id
     finally:
+        if loaded is not None:
+            await realtime.publish(
+                organization_id,
+                "typing",
+                {
+                    "conversation_id": str(conversation_id),
+                    "sender_type": "ai",
+                    "name": "AI assistant",
+                    "is_typing": False,
+                },
+            )
         if acquired:
             try:
                 await lock.release()

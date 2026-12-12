@@ -139,8 +139,10 @@ export function ConversationList({ folder, onFolder, selectedId, onSelect, filte
                     </p>
                     <div className="mt-1.5 flex items-center gap-1.5">
                       {c.priority !== "normal" && <PriorityBadge value={c.priority} />}
-                      <span className="text-[11px] text-muted-foreground">{humanize(c.status)}</span>
+                      <span className="whitespace-nowrap text-[11px] text-muted-foreground">{humanize(c.status)}</span>
                       {c.handling_mode === "ai" && <Bot className="size-3.5 text-accent" aria-label="AI handled" />}
+                      {c.channel !== "dashboard" && <span className="whitespace-nowrap text-[11px] text-muted-foreground">· {humanize(c.channel)}</span>}
+                      {c.is_test && <span className="rounded bg-accent-soft px-1 text-[10px] font-medium text-accent">Test</span>}
                       <span className="ml-auto truncate text-[11px] text-muted-foreground">{c.assigned_agent?.full_name ?? "Unassigned"}</span>
                       {c.unread_count > 0 && <span className="size-2 shrink-0 rounded-full bg-accent" aria-label="Unread" />}
                     </div>

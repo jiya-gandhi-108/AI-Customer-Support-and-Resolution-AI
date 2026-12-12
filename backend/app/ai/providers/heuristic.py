@@ -217,6 +217,15 @@ class HeuristicProvider:
 
 
 T = {
+    "greet_anon": {
+        "en": "Hi!",
+        "es": "¡Hola!",
+        "fr": "Bonjour !",
+        "de": "Hallo!",
+        "pt": "Olá!",
+        "hi": "नमस्ते!",
+        "ar": "مرحباً!",
+    },
     "greet": {
         "en": "Hi {name},",
         "es": "Hola {name},",
@@ -323,7 +332,8 @@ def template_reply(req: ReplyRequest) -> str:
 def _template_reply(req: ReplyRequest) -> str:
     lang = req.language if req.language in T["greet"] else "en"
     first = (req.customer_name or "").split(" ")[0] or ""
-    greet = _t("greet", lang).format(name=first).replace(" ,", ",")
+    # No name (anonymous website visitors): a standalone greeting, so the next sentence starts a new one.
+    greet = _t("greet", lang).format(name=first) if first else _t("greet_anon", lang)
     apologised = req.sentiment in ("negative", "highly_frustrated") and req.kind in ("answer", "handoff")
     if apologised:
         greet = f"{greet} {_t('sorry', lang)}"
@@ -354,7 +364,7 @@ def _template_reply(req: ReplyRequest) -> str:
             src = req.sources[0]
             body = (
                 body + " " if body else ""
-            ) + f"According to our {src['title']} ({src['section']}): {src['excerpt']}"
+            ) + f"according to our {src['title']} ({src['section']}): {src['excerpt']}"
         tail = f" {_t('handoff', lang)}" if req.also_handing_off else ""
         return f"{greet} {body}{tail}".strip()
     facts = (" " + " ".join(req.facts)) if req.facts else ""

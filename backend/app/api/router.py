@@ -8,6 +8,7 @@ from app.api.routes import (
     customers,
     gaps,
     health,
+    integrations,
     knowledge,
     notifications,
     quality,
@@ -16,6 +17,7 @@ from app.api.routes import (
     stream,
     tickets,
     tools,
+    widget_public,
     workspaces,
 )
 
@@ -36,3 +38,5 @@ api_router.include_router(quality.router)
 api_router.include_router(sla.router)
 api_router.include_router(automation.router)
 api_router.include_router(notifications.router)
+api_router.include_router(widget_public.router)
+api_router.include_router(integrations.router)

@@ -112,6 +112,7 @@ async def hybrid_search(
     category: str | None = None,
     language: str | None = None,
     candidates: int = 25,
+    categories: list[str] | None = None,
     track: bool = False,
 ) -> list[Hit]:
     terms = _terms(query)
@@ -128,6 +129,8 @@ async def hybrid_search(
     ]
     if category:
         base_filters.append(KnowledgeDocument.category == category)
+    if categories:  # e.g. the website widget limited to public help categories
+        base_filters.append(KnowledgeDocument.category.in_(categories))
     if language:
         base_filters.append(KnowledgeDocument.language == language)
 

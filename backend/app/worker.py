@@ -88,3 +88,22 @@ def sla_sweep_all():
             await close_redis()
 
     return asyncio.run(_run())
+
+
+@celery_app.task(name="email.deliver", bind=True, max_retries=3, default_retry_delay=30)
+def email_deliver(self, org_id: str, message_id: str):
+    import asyncio
+    import uuid
+
+    from app.core.ratelimit import close_redis
+    from app.db.session import dispose_engine
+    from app.integrations.email_delivery import deliver
+
+    async def _run():
+        try:
+            return await deliver(uuid.UUID(org_id), uuid.UUID(message_id))
+        finally:
+            await dispose_engine()
+            await close_redis()
+
+    return asyncio.run(_run())

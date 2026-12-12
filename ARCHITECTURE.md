@@ -215,7 +215,32 @@ customer message ─▶ (after commit) ─▶ run_message  [Redis lock per conve
 * **Observability.** Each node writes an `agent_traces` row (duration, decision summary, tokens, model,
   error). Raw outputs and token data are visible only with `audit:debug`.
 
-## 8. Security baseline
+## 8. Website widget and integrations (Phase 8)
+
+- **Widget.** `frontend/public/widget.js` is a dependency-free script that runs in a closed Shadow DOM and renders
+  text with `textContent` only. It talks to the public `/api/widget/*` routes:
+  - `init` returns a session token once (only its hash is stored)
+  - `messages`, `typing`, `attachments`, `identify` and `escalate`
+  - `stream` is server-sent events over `fetch`, with the token in an `X-Widget-Session` header
+- **Trust model.**
+  - The public key only identifies a workspace.
+  - Every request's origin must match the allowlist, and sessions are bound to their origin.
+  - CORS for widget routes echoes the origin without credentials, and the server still enforces the allowlist.
+  - Visitor-typed identity is a claim. Linking to a customer requires an HMAC signature from the business's server.
+  - Stream events are re-checked against the session's own conversation, so notes and other chats never leak.
+- **Pipeline reuse.** Widget messages go through the same path as dashboard messages: realtime publish, SLA
+  "customer replied", the `message.received` automation trigger, then the AI after commit. Widget settings add a
+  handling mode, a knowledge-category retrieval filter and business-hours availability.
+- **Integrations.** `app/integrations/providers.py` defines each provider's fields, connection test and sync behind
+  a swappable `httpx` transport (mocked in tests).
+  - Credentials are Fernet-encrypted JSON.
+  - Status, last error, last sync and a capped history live on the `integrations` row.
+  - Outbound email is delivered after commit (`email.deliver` Celery task in worker mode) and its result is stored on
+    the message.
+- **Test traffic.** `conversations.is_test` marks preview and test-mode chats. Quality, SLA and gap analytics
+  exclude them.
+
+## 9. Security baseline
 
 Argon2 password hashing · short-lived JWT access tokens + rotating refresh tokens · RBAC
 (Owner, Administrator, Support Manager, Support Agent, Viewer) enforced by permission strings ·
@@ -223,14 +248,14 @@ Redis rate limiting · strict CORS allowlist · Fernet-encrypted integration cre
 upload validation (MIME sniffing + size limits) · PII redaction in logs · origin allowlist for
 the widget.
 
-## 9. Observability
+## 10. Observability
 
 structlog JSON logs carry `request_id`, `organization_id`, `conversation_id` and `execution_id`.
 OpenTelemetry instrumentation for FastAPI, SQLAlchemy and outbound HTTP is configured through
 `OTEL_EXPORTER_OTLP_ENDPOINT` and stays off when that variable is unset. Token usage and cost
 are recorded per node in `agent_traces`.
 
-## 10. Phase plan
+## 11. Phase plan
 
 | Phase | Scope | Status |
 |------:|-------|--------|
@@ -241,10 +266,6 @@ are recorded per node in `agent_traces`.
 | 5 | Approvals queue, Copilot, response quality scoring | ✅ |
 | 6 | Multilingual support, knowledge-gap detection | ✅ |
 | 7 | SLA prediction, automation | ✅ |
-| 8 | Chat widget, integrations | ⏳ |
-| 5 | Approvals, Copilot, response quality scoring | |
-| 6 | Multilingual, knowledge-gap detection | |
-| 7 | SLA engine, automation rules | |
-| 8 | Website widget, integrations | |
-| 9 | Analytics, observability, audit trail UI | |
+| 8 | Chat widget, integrations | ✅ |
+| 9 | Analytics, observability, audit trail UI | ⏳ |
 | 10 | Eval set (200+), security tests, deployment, docs | |

@@ -134,3 +134,20 @@ export async function upload<T>(path: string, form: FormData): Promise<T> {
   }
   return data as T;
 }
+
+/** Authenticated file download (attachments): returns a Blob, never exposes the token in a URL. */
+export async function apiBlob(path: string, retry = true): Promise<Blob> {
+  const res = await fetch(`/api${path}`, {
+    credentials: "same-origin",
+    headers: {
+      ...(session.token ? { Authorization: `Bearer ${session.token}` } : {}),
+      ...(session.workspaceId ? { "X-Workspace-Id": session.workspaceId } : {}),
+    },
+  });
+  if (res.status === 401 && retry && refreshHandler) {
+    refreshing ??= refreshHandler().finally(() => { refreshing = null; });
+    if (await refreshing) return apiBlob(path, false);
+  }
+  if (!res.ok) throw new ApiError(res.status, "download_failed", res.status === 404 ? "That file is no longer available." : "Couldn't download the file.");
+  return res.blob();
+}

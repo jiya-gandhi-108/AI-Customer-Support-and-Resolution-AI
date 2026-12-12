@@ -31,6 +31,8 @@ class Conversation(UUIDPk, Timestamps, TenantOwned, DemoFlag, Base):
         UUID(as_uuid=True), ForeignKey("customers.id", ondelete="CASCADE"), nullable=False
     )
     channel: Mapped[Channel] = mapped_column(db_enum(Channel, "channel"), nullable=False)
+    # Started from the widget's test mode or the dashboard preview; excluded from analytics.
+    is_test: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false", nullable=False)
     status: Mapped[ConversationStatus] = mapped_column(
         db_enum(ConversationStatus, "conversation_status"), default=ConversationStatus.OPEN, nullable=False
     )

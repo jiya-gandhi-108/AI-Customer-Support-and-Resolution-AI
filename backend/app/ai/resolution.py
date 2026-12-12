@@ -61,7 +61,9 @@ async def knowledge_retriever(state: GraphState, config: RunnableConfig) -> dict
         query = f"{query} {intents[0].replace('_', ' ')}"
     threshold = get_settings().retrieval_min_score
     async with deps["session_factory"]() as db:
-        hits = await hybrid_search(db, deps["organization_id"], query, k=4, track=True)
+        hits = await hybrid_search(
+            db, deps["organization_id"], query, k=4, track=True, categories=state.get("knowledge_categories") or None
+        )
         await db.commit()
     sources = [h.as_source() for h in hits]
     relevant = [s for s in sources if is_relevant(s)]

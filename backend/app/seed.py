@@ -527,6 +527,18 @@ async def _seed_operations(org_id, owner_id) -> dict:
             )
         org = await db.get(Organization, org_id)
         org.settings = {**(org.settings or {}), "sla": {"agent_capacity": 12}}
+        # Website widget: branded and restricted to an example storefront; still in test mode until a real site is added.
+        from app.models import WidgetConfiguration
+
+        cfg = await db.scalar(select(WidgetConfiguration).where(WidgetConfiguration.organization_id == org_id))
+        if cfg is not None:
+            cfg.title = "Lumen Home Help"
+            cfg.welcome_message = "Hi! I'm Lumen's assistant. Ask about orders, delivery, returns or our products."
+            cfg.brand_color = "#0F766E"
+            cfg.allowed_origins = ["https://www.lumenhome.example"]
+            cfg.escalation_contact = "help@lumenhome.example"
+            cfg.business_hours = {d: [["09:00", "18:00"]] for d in ("mon", "tue", "wed", "thu", "fri")}
+            cfg.test_mode = True
         result = await sweep_org(db, org)
         await db.commit()
     return result
